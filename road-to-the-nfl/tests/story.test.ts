@@ -84,7 +84,8 @@ describe('the coach asks', () => {
         if (step.ask) {
           asks++;
           step = g.answerAsk(true);
-        } else if (step.kick) step = g.answer(true);
+        } else if (step.kickoff) step = g.answerKickoff(step.kickoff.type === 'onside' ? { recovered: false } : { startYd: 30, quality: 'touchback' });
+        else if (step.kick) step = g.answer(true);
         else step = g.next();
       }
       vouchedKicks += g.myKicks.filter((k) => k.vouched).length;

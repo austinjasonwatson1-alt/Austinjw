@@ -4,7 +4,7 @@ import { Rng } from '../sim/rng';
 import type { Camera } from './camera';
 import { sound } from '../audio/sound';
 import type { Kit } from './figures';
-import { describeWind, goalPlaneY, powerSpeedFrac, rate, resolveKick, type Trajectory, type KickResult, type KickSetup, type KickerRatings, type Vec3 } from './physics';
+import { describeWind, goalPlaneY, kickoffGoalLineYd, powerSpeedFrac, rate, resolveKick, resolveKickoff, type KickoffType, type Trajectory, type KickResult, type KickSetup, type KickerRatings, type Vec3 } from './physics';
 import { buildCamera, buildReplayCamera, drawMeters, drawScene, FIREWORK_TIMES, type Phase, type SceneView, type Venue } from './render';
 import { afterKick, inFlight, preKick, type BoothContext, type Caption } from './booth';
 import { applyDifficulty, readSettings, writeSettings } from '../career/story';
@@ -56,6 +56,8 @@ interface Props {
   venue?: Venue;
   /** Ice Water trait: icing doesn't speed up the meters. */
   icingImmune?: boolean;
+  /** Kickoff mode: aim at a spot on the field, not the posts. */
+  kickoff?: { type: KickoffType };
   seed: number;
   onResult: (r: KickResult) => void;
   onAgain: () => void;
@@ -246,6 +248,12 @@ export function KickScene(props: Props) {
   const [ui, setUi] = useState<{ phase: Phase; result: KickResult | null; called: boolean; slow: boolean }>({ phase: 'aim', result: null, called: false, slow: false });
   const [muted, setMuted] = useState(sound.muted);
 
+  // Kickoffs aim at a spot on the ground: deep into the end zone, a corner near the goal line, or 12 yards out.
+  const ko = props.kickoff ?? null;
+  const koGoal = kickoffGoalLineYd(setup.level);
+  const aimPlane = ko
+    ? { y: (ko.type === 'onside' ? 12 : ko.type === 'pin' ? koGoal - 4 : koGoal + 2) * 3, z: 0.6, range: ko.type === 'onside' ? 34 : 74, start: ko.type === 'pin' ? 60 : ko.type === 'onside' ? 16 : 0 }
+    : { y: goalPlaneY(setup.distanceYd), z: 14, range: CONFIG.meters.aimRangeFt, start: 0 };
   const lastName = kickerName.split(' ').slice(-1)[0].toUpperCase();
   const targets = props.recordLong ? (Array.isArray(props.recordLong) ? props.recordLong : [props.recordLong]) : [];
   // The biggest record this distance would break, if any.
@@ -257,8 +265,8 @@ export function KickScene(props: Props) {
     if (force?.clutch) clutch = force.clutch;
   }
   const boardLines: [string, string] = props.board ?? (session ? ['FREE PRACTICE', `FG ${session.made}/${session.att} · LONG ${session.long || '-'}`] : ['ROAD TO THE NFL', `${setup.distanceYd}-YARD TRY`]);
-  const cb = useRef({ onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx });
-  cb.current = { onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx };
+  const cb = useRef({ onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx, ko, aimPlane });
+  cb.current = { onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx, ko, aimPlane };
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
 
@@ -276,8 +284,14 @@ export function KickScene(props: Props) {
     // Rare bad snaps, more often on a wet field.
     const S = CONFIG.story.snap;
     const wet = setup.weather === 'rain' || setup.weather === 'snow';
-    rt.current.badSnap = new Rng(seed * 31 + 7).next() < (wet ? S.badWeather : S.chance);
-    setCaption(preKick(cb.current.boothCtx, seed));
+    rt.current.badSnap = !cb.current.ko && new Rng(seed * 31 + 7).next() < (wet ? S.badWeather : S.chance);
+    rt.current.aimX = cb.current.aimPlane.start;
+    const k0 = cb.current.ko;
+    setCaption(
+      k0
+        ? { who: 'Play-by-play', text: k0.type === 'onside' ? 'Everybody knows what is coming. Onside kick.' : k0.type === 'pin' ? 'He will try to drop this one in the corner.' : 'He will try to put this one through the end zone.' }
+        : preKick(cb.current.boothCtx, seed),
+    );
     if (props.hurry) {
       rt.current.hurryEnds = now() + CONFIG.story.hurry.seconds;
       setHurryLeft(CONFIG.story.hurry.seconds);
@@ -306,6 +320,10 @@ export function KickScene(props: Props) {
 
   // Booth captions follow the kick.
   useEffect(() => {
+    if (ko) {
+      if (ui.phase === 'flight') setCaption(null);
+      return;
+    }
     if (ui.phase === 'flight' && !ui.called) setCaption(inFlight(boothCtx, seed, rt.current.trajectory));
     if (ui.called && ui.result) setCaption(afterKick(boothCtx, ui.result, seed));
   }, [ui.phase, ui.called]);
@@ -381,12 +399,9 @@ export function KickScene(props: Props) {
     if (snap) setSnapUi(snap);
     const dirShift = shift ? (Math.random() < 0.5 ? -1 : 1) * shift : 0;
     const { setup: su, kicker: k } = cb.current;
-    const r = resolveKick(
-      { ...su, rush: cb.current.eff },
-      { aimXFt: s.aimX, power: (s.powerLocked ?? 0) * powerScale, accuracy: Math.max(-1, Math.min(1, (s.accuracyLocked ?? 0) + dirShift)), trajectory: s.trajectory },
-      k,
-      new Rng(seed * 7919 + 17),
-    );
+    const inputs = { aimXFt: s.aimX, power: (s.powerLocked ?? 0) * powerScale, accuracy: Math.max(-1, Math.min(1, (s.accuracyLocked ?? 0) + dirShift)), trajectory: s.trajectory };
+    const kickRng = new Rng(seed * 7919 + 17);
+    const r = cb.current.ko ? resolveKickoff(su, inputs, k, kickRng, cb.current.ko.type) : resolveKick({ ...su, rush: cb.current.eff }, inputs, k, kickRng);
     s.result = r;
     s.lockAt = t;
     s.snapAt = null;
@@ -490,7 +505,8 @@ export function KickScene(props: Props) {
       if (s.phase === 'snap' && s.snapAt !== null && t - s.snapAt > CONFIG.story.snap.windowS) launch(t, CONFIG.story.snap.botchedShift, 0.92, 'botched');
       if (s.phase === 'aim') {
         const dir = (s.keys.right ? 1 : 0) - (s.keys.left ? 1 : 0);
-        s.aimX = Math.max(-m.aimRangeFt, Math.min(m.aimRangeFt, s.aimX + dir * m.aimKeySpeedFtS * dt));
+        const R = cb.current.aimPlane.range;
+        s.aimX = Math.max(-R, Math.min(R, s.aimX + dir * m.aimKeySpeedFtS * (cb.current.ko ? 2.2 : 1) * dt));
       } else if (s.phase === 'power') {
         const up = m.powerMax * m.powerFillS;
         const u = pt % (2 * up);
@@ -681,6 +697,8 @@ export function KickScene(props: Props) {
         venue: cb.current.venue,
         snapT: s.phase === 'snap' && s.snapAt !== null ? t - s.snapAt : null,
         replay: replayCam,
+        kickoff: cb.current.ko ? { targetY: cb.current.aimPlane.y, onside: cb.current.ko.type === 'onside' } : null,
+        powerBand: cb.current.ko?.type === 'onside' ? (CONFIG.kickoff.onside.powerBand as [number, number]) : null,
       };
       drawScene(ctx, cam, w, h, view);
       if (s.slowBlend < 0.03 && !replayCam) drawMeters(ctx, w, h, view);
@@ -697,13 +715,14 @@ export function KickScene(props: Props) {
     if (e.pointerType === 'touch' && e.type === 'pointermove' && e.buttons === 0) return;
     const rect = (e.target as HTMLElement).getBoundingClientRect();
     const mx = e.clientX - rect.left;
-    const planeY = goalPlaneY(cb.current.setup.distanceYd);
-    const R = CONFIG.meters.aimRangeFt;
+    const plane = cb.current.aimPlane;
+    const planeY = plane.y;
+    const R = plane.range;
     let lo = -R;
     let hi = R;
     for (let i = 0; i < 24; i++) {
       const mid = (lo + hi) / 2;
-      const p = cam.project({ x: mid, y: planeY, z: 14 });
+      const p = cam.project({ x: mid, y: planeY, z: plane.z });
       if (!p) return;
       if (p.sx < mx) lo = mid;
       else hi = mid;
@@ -718,18 +737,21 @@ export function KickScene(props: Props) {
     { key: 'flight', label: 'Flight' },
   ];
   const stepIdx = ui.phase === 'result' ? 3 : steps.findIndex((s) => s.key === ui.phase);
-  const hint = icing || tutorial
+  const hint = icing || (tutorial && !ko)
     ? ''
     : ui.phase === 'aim'
       ? touch
         ? 'Read the wind · drag to aim · tap Set aim'
         : 'Read the wind · ← → or mouse to aim · ↑ ↓ high or low · SPACE / click to set'
       : ui.phase === 'power'
-        ? 'SPACE to stop near the top · past the line = more leg, smaller sweet spot'
+        ? ko?.type === 'onside'
+          ? 'Soft touch: SPACE inside the green band so it goes just past ten yards'
+          : 'SPACE to stop near the top · past the line = more leg, smaller sweet spot'
         : ui.phase === 'accuracy'
           ? 'SPACE in the green'
           : '';
-  const baseCall = ui.called && ui.result ? callText(ui.result) : null;
+  const koInfo = ui.result?.ko ?? null;
+  const baseCall = ui.called && ui.result ? (koInfo ? { big: koInfo.call, good: koInfo.good } : callText(ui.result)) : null;
   const call =
     baseCall && ui.result?.made && clutch
       ? { big: clutch === 'winner' ? `${lastName} WINS IT!` : clutch === 'tie' ? `${lastName} TIES IT!` : `${lastName} PUTS THEM AHEAD!`, good: true, clutch: true }
@@ -822,7 +844,7 @@ export function KickScene(props: Props) {
             </div>
             <div className="lt-title">{props.cardTitle ?? `${setup.distanceYd}-yard field goal`}</div>
             <div className="lt-row">
-              <span>{HASH_LABEL[setup.hash]}</span>
+              <span>{ko ? `From your own ${CONFIG.kickoff.spotYd[setup.level]}` : HASH_LABEL[setup.hash]}</span>
               <span>Wind {Math.round(setup.windMph)} mph · {describeWind(setup.windMph, setup.windToDeg)}</span>
               <span>{props.weatherLabel ?? CONFIG.weather[setup.weather ?? 'clear'].label}</span>
             </div>
@@ -839,7 +861,7 @@ export function KickScene(props: Props) {
         </div>
       )}
 
-      {(ui.phase === 'aim' || ui.phase === 'power' || ui.phase === 'accuracy') && (
+      {(ui.phase === 'aim' || ui.phase === 'power' || ui.phase === 'accuracy') && ko?.type !== 'onside' && (
         <div className={`traj ${ui.phase !== 'aim' ? 'locked' : ''}`}>
           {(['low', 'normal', 'high'] as Trajectory[]).map((t) => (
             <button key={t} className={traj === t ? 'on' : ''} onClick={() => setTrajectory(t)} title={t === 'high' ? 'Clears the rush, hangs in the wind, a little shorter' : t === 'low' ? 'Cuts through the wind, easier to block' : 'Full distance'}>
@@ -884,7 +906,7 @@ export function KickScene(props: Props) {
         </div>
       )}
 
-      {tutorial && (ui.phase === 'aim' || ui.phase === 'power' || ui.phase === 'accuracy' || ui.phase === 'flight') && (
+      {tutorial && !ko && (ui.phase === 'aim' || ui.phase === 'power' || ui.phase === 'accuracy' || ui.phase === 'flight') && (
         <div className="tutorial">
           <div className="tut-step">How to kick · {ui.phase === 'aim' ? '1 of 4' : ui.phase === 'power' ? '2 of 4' : ui.phase === 'accuracy' ? '3 of 4' : '4 of 4'}</div>
           <div className="tut-text">
@@ -923,7 +945,7 @@ export function KickScene(props: Props) {
         <div className={`call ${call.good ? 'good' : 'miss'} ${call.clutch ? 'clutch' : ''}`} key={seed}>
           <div className="call-big">{call.big}</div>
           {recordCall && <div className="call-record">{recordCall}</div>}
-          <div className="call-sub">{detailText(ui.result, setup)}</div>
+          <div className="call-sub">{koInfo ? koInfo.sub : detailText(ui.result, setup)}</div>
           {ui.phase === 'result' && mode === 'game' && (
             <div className="actions">
               <button onClick={() => onAgain()}>

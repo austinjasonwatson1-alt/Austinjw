@@ -2,6 +2,7 @@ import type { LevelKey, Weather } from '../config';
 import type { KickerRatings } from '../kick/physics';
 import type { RecordBook } from './records';
 import type { Standings } from './standings';
+import type { League } from './league';
 import type { Counters, Nemesis, Slump, TraitId } from './story';
 
 export type Stage = 'hs' | 'college' | 'draft' | 'nfl' | 'retired';
@@ -81,6 +82,8 @@ export interface SeasonLine {
   points: number;
   honors: string[];
   postseason: string;
+  pts?: number; // skill points earned this season
+  trustEnd?: number;
 }
 
 export interface Contract {
@@ -148,7 +151,7 @@ export interface Career {
   pending: Pending | null;
   season: SeasonLine | null;
   history: SeasonLine[];
-  log: { d: number; made: boolean; xp: boolean; stage: 'hs' | 'college' | 'nfl' }[];
+  log: { d: number; made: boolean; xp: boolean; stage: 'hs' | 'college' | 'nfl'; p?: boolean; gw?: boolean; v?: boolean }[]; // p = high pressure, gw = clutch, v = vouched
   lastTen: boolean[]; // last NFL FG attempts, newest last
   honors: string[];
   titles: string[];
@@ -163,6 +166,8 @@ export interface Career {
   recordsBroken?: string[];
   standings?: Standings | null;
   transfers?: number;
+  league?: League | null;
+  tally?: Tally;
   traits?: TraitId[];
   counters?: Counters;
   slump?: Slump | null;
@@ -182,4 +187,19 @@ export interface CareerSummary {
   titles: string[];
   verdict: string;
   verdictNote: string;
+}
+
+/** Running counts for the career report. */
+export interface Tally {
+  askYes: number;
+  askNo: number;
+  vouchMade: number;
+  vouchMiss: number;
+  onsideAtt: number;
+  onsideRec: number;
+  keyKickoffs: number;
+  pinned: number;
+  kickoffOob: number;
+  slumps: number;
+  cuts: number;
 }

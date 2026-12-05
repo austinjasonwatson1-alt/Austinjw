@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { sound } from '../../audio/sound';
 import { CONFIG } from '../../config';
 import { gameSetup, recordGame, type GameSummary } from '../../career/career';
-import { GameSim, type AskMoment, type KickMoment, type TickerLine } from '../../career/gamesim';
+import { GameSim, type AskMoment, type KickMoment, type KickoffMoment, type TickerLine } from '../../career/gamesim';
 import { applyPress, effectiveSkills, hasTrait } from '../../career/story';
 import { accentFor, kitFor, oppKitFor } from '../../career/look';
 import type { Career, SchedGame } from '../../career/types';
 import { KickScene } from '../../kick/KickScene';
-import { describeWind, type KickSetup } from '../../kick/physics';
+import { describeWind, kickoffGoalLineYd, type KickoffInfo, type KickoffType, type KickSetup } from '../../kick/physics';
 import { longTargets } from '../../career/records';
 import { ScoreBug } from './ScoreBug';
 
@@ -22,7 +22,10 @@ const Q = ['', '1st', '2nd', '3rd', '4th', 'OT'];
 export function GameDay({ career, game, onFinish }: Props) {
   const sim = useMemo(() => new GameSim(gameSetup(career, game)), [career, game]);
   const [lines, setLines] = useState<TickerLine[]>([]);
-  const [phase, setPhase] = useState<'pregame' | 'ticker' | 'ask' | 'kickIntro' | 'kick' | 'post'>('pregame');
+  const [phase, setPhase] = useState<'pregame' | 'ticker' | 'ask' | 'kickIntro' | 'kick' | 'koChoice' | 'koIntro' | 'kickoff' | 'post'>('pregame');
+  const [koMoment, setKoMoment] = useState<KickoffMoment | null>(null);
+  const [koType, setKoType] = useState<KickoffType>('deep');
+  const koRef = useRef<KickoffInfo | null>(null);
   const [ask, setAsk] = useState<AskMoment | null>(null);
   const [moment, setMoment] = useState<KickMoment | null>(null);
   const [fast, setFast] = useState(career.role !== 'starter');
@@ -41,6 +44,16 @@ export function GameDay({ career, game, onFinish }: Props) {
       () => {
         const step = sim.next();
         if (step.line) setLines((l) => [...l, step.line!]);
+        if (step.kickoff) {
+          window.clearInterval(id);
+          setKoMoment(step.kickoff);
+          setFast(false);
+          if (step.kickoff.type === 'onside') {
+            setKoType('onside');
+            setPhase('koIntro');
+          } else setPhase('koChoice');
+          return;
+        }
         if (step.ask) {
           window.clearInterval(id);
           setAsk(step.ask);
@@ -70,6 +83,12 @@ export function GameDay({ career, game, onFinish }: Props) {
   }, [lines]);
 
   useEffect(() => {
+    if (phase !== 'koIntro') return;
+    const id = window.setTimeout(() => setPhase('kickoff'), 1500);
+    return () => window.clearTimeout(id);
+  }, [phase]);
+
+  useEffect(() => {
     if (phase !== 'kickIntro') return;
     const id = window.setTimeout(() => setPhase('kick'), 1500);
     return () => window.clearTimeout(id);
@@ -78,6 +97,54 @@ export function GameDay({ career, game, onFinish }: Props) {
   const last = lines[lines.length - 1];
   const usScore = last?.us ?? 0;
   const themScore = last?.them ?? 0;
+
+  if (phase === 'kickoff' && koMoment) {
+    const K = CONFIG.kickoff;
+    const tb = K.touchbackYd[career.level];
+    const koSetup: KickSetup = { level: career.level, distanceYd: kickoffGoalLineYd(career.level) + 10, hash: 'M', windMph: game.windMph, windToDeg: game.windToDeg, weather: game.weather };
+    return (
+      <KickScene
+        key={`ko${kickNo.current}`}
+        mode="game"
+        setup={koSetup}
+        kickoff={{ type: koType }}
+        kicker={effectiveSkills(career, game.weather)}
+        home={game.home}
+        venue={{ time: game.time ?? 'night', dome: !!game.dome, snowField: game.weather === 'snow' }}
+        kickerName={career.kicker.name}
+        kickerNumber={career.kicker.number}
+        accent={accent}
+        teamKit={kitFor(team, CONFIG.practice.team)}
+        oppKit={oppKitFor(game.opp)}
+        pressure={koType === 'onside' ? 0.55 : 0.3}
+        cardTitle={koType === 'onside' ? 'Onside kick' : koType === 'pin' ? 'Kickoff: pin them in the corner' : 'Kickoff: drive it deep'}
+        cardTag={koType === 'onside' ? 'MUST HAVE IT' : undefined}
+        weatherLabel={`${CONFIG.weather[game.weather].label} · ${game.tempF}°`}
+        endzone={(game.home ? team : game.opp).name.split(' ').slice(-1)[0].toUpperCase()}
+        board={[
+          game.home ? `${game.opp.short} ${koMoment.them}   ${team.short} ${koMoment.us}` : `${team.short} ${koMoment.us}   ${game.opp.short} ${koMoment.them}`,
+          `4TH ${koMoment.clock}`,
+        ]}
+        seed={career.seed + game.week * 211 + kickNo.current}
+        bug={<ScoreBug us={team} them={game.opp} usScore={koMoment.us} themScore={koMoment.them} q={koMoment.q} clock={koMoment.clock} home={game.home} />}
+        onResult={(r) => {
+          koRef.current = r.ko ?? null;
+        }}
+        onAgain={() => {
+          kickNo.current += 1;
+          const k = koRef.current;
+          const step =
+            koType === 'onside'
+              ? sim.answerKickoff({ recovered: !!k?.recovered })
+              : sim.answerKickoff({ startYd: k?.startYd ?? tb, quality: k?.outOfBounds ? 'outOfBounds' : k?.touchback ? 'touchback' : (k?.startYd ?? tb) <= tb - 8 ? 'pinned' : 'returned' });
+          if (step.line) setLines((l) => [...l, step.line!]);
+          setKoMoment(null);
+          setPhase('ticker');
+          sound.crowd(CONFIG.audio.crowdIdle, 1);
+        }}
+      />
+    );
+  }
 
   if (phase === 'kick' && moment) {
     const setup: KickSetup = {
@@ -129,7 +196,8 @@ export function GameDay({ career, game, onFinish }: Props) {
         }}
         onAgain={() => {
           kickNo.current += 1;
-          sim.answer(madeRef.current);
+          const step = sim.answer(madeRef.current);
+          if (step.line) setLines((l) => [...l, step.line!]);
           setMoment(null);
           setPhase('ticker');
           sound.crowd(CONFIG.audio.crowdIdle, 1);
@@ -168,6 +236,18 @@ export function GameDay({ career, game, onFinish }: Props) {
               className="primary"
               onClick={() => {
                 sound.start();
+                // Dev-only: jump straight to a kickoff moment for automated checks (never in a build).
+                if (import.meta.env.DEV) {
+                  const f = (window as unknown as { __rtnForce?: { kickoff?: 'onside' | 'key' } }).__rtnForce?.kickoff;
+                  if (f) {
+                    setKoMoment({ type: f, q: 4, clock: '2:10', us: f === 'onside' ? 17 : 24, them: f === 'onside' ? 24 : 21 });
+                    if (f === 'onside') {
+                      setKoType('onside');
+                      setPhase('koIntro');
+                    } else setPhase('koChoice');
+                    return;
+                  }
+                }
                 setPhase('ticker');
               }}
             >
@@ -189,6 +269,46 @@ export function GameDay({ career, game, onFinish }: Props) {
                 </span>
               </div>
             ))}
+            {phase === 'koIntro' && (
+              <div className="tk-moment">
+                <div className="tkm-big">Onside kick</div>
+                <div className="tkm-sub">Hands team on · you need this ball back</div>
+              </div>
+            )}
+            {phase === 'koChoice' && koMoment && (
+              <div className="ask">
+                <div className="ask-who">Special teams coach</div>
+                <div className="ask-q">"{koMoment.us === koMoment.them ? 'Tie game' : `Up ${koMoment.us - koMoment.them}`}, {koMoment.clock} left. How do you want to kick it?"</div>
+                <p className="note">
+                  Deep: through the end zone for a touchback at their {CONFIG.kickoff.touchbackYd[career.level]}. Corner: land it near the goal line by a sideline to pin them inside the {CONFIG.kickoff.touchbackYd[career.level] - 8}, but miss wide and it's out of bounds at their {CONFIG.kickoff.outOfBoundsYd[career.level]}. Squib: no kick to play, no return, {CONFIG.kickoff.squibBurnS} seconds off the clock, they start at their {CONFIG.kickoff.squibStartYd}.
+                </p>
+                <div className="btn-row">
+                  {(['deep', 'pin'] as KickoffType[]).map((t) => (
+                    <button
+                      key={t}
+                      className={t === 'deep' ? 'primary' : 'ghost'}
+                      onClick={() => {
+                        setKoType(t);
+                        setPhase('kickoff');
+                      }}
+                    >
+                      {t === 'deep' ? 'Kick it deep' : 'Pin them in the corner'}
+                    </button>
+                  ))}
+                  <button
+                    className="ghost"
+                    onClick={() => {
+                      const step = sim.answerKickoff({ startYd: CONFIG.kickoff.squibStartYd, squib: true });
+                      if (step.line) setLines((l) => [...l, step.line!]);
+                      setKoMoment(null);
+                      setPhase('ticker');
+                    }}
+                  >
+                    Squib it
+                  </button>
+                </div>
+              </div>
+            )}
             {phase === 'ask' && ask && (
               <div className="ask">
                 <div className="ask-who">Coach</div>

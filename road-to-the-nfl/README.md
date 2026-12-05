@@ -64,6 +64,12 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
   road crowds that groan at your makes.
 - **Traits:** unlock Big Leg, Ice Water, Wind Whisperer, Cold Blooded, Metronome, The Closer and Automatic.
 - **Settings:** difficulty (Easy/Normal/Hard), a kicking tutorial, touch controls, and a legacy wall of past careers.
+- **A living league:** every team has a named kicker with his own season. The League tab shows leaderboards and the
+  award races (All-State, All-Conference, All-American, the national award, Pro Bowl, All-Pro), which you win by
+  finishing at the top, not by hitting a fixed number. College adds a draft board.
+- **Kickoffs that matter:** an onside kick when you trail late (stop the power meter in the green band), and your call
+  on a late kickoff with the game close: deep for the touchback, the corner to pin them, or a safe squib.
+- **Career report:** Career stats → Copy career report gives your real numbers as text, for tuning.
 - **Transfer portal:** in any college offseason before your senior year, enter the portal for offers based on your
   overall and last season. Withdraw and your coach will have signed a new kicker to battle in camp.
 - **Schedule tab:** results, league or conference standings, the playoff race and the bracket.

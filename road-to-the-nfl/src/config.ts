@@ -305,6 +305,19 @@ export const CONFIG = {
 
     hallOfFame: { points: 2300, honors: 8, longFg: 60 },
 
+    league: {
+      // Other kickers' ratings by level (college by program tier) and how often they kick
+      mean: { hs: 46, small: 58, mid: 63, major: 68, nfl: 79 },
+      overallSd: 5,
+      fgaPerGame: { hs: 0.9, college: 1.5, nfl: 1.9 },
+      xpPerGame: { hs: 3, college: 3.3, nfl: 2.4 },
+      maxTry: { hs: 44, college: 53, nfl: 58 },
+      makeScale: { hs: 0.78, college: 0.92, nfl: 0.95 }, // real kickers miss ones they should make
+      minAttempts: { hs: 5, college: 10, nfl: 15 }, // fewer than this and voters discount you
+      // How many kickers get each honor
+      awards: { allState: 2, allConference: 1, allAmerican: 2, proBowl: 2 },
+    },
+
     records: {
       bonus: { school: 2, program: 3, conference: 4, fbs: 8, nfl: 6 }, // skill points for breaking a record
       // Real NFL record numbers (no names): longest FG, FGs in a game, in a season, in a career,
@@ -319,6 +332,30 @@ export const CONFIG = {
       fireworks: 7,
       durationS: 6,
     },
+  },
+
+  kickoff: {
+    spotYd: { hs: 40, college: 35, nfl: 35 }, // kickoff from your own yard line
+    touchbackYd: { hs: 20, college: 25, nfl: 30 },
+    outOfBoundsYd: { hs: 35, college: 35, nfl: 40 },
+    speedMult: 1.1, // off a tee, with a run-up
+    angleBonusDeg: 6, // kickoffs fly higher than field goals
+    returnYd: [17, 29], // an average return
+    cornerFt: 48, // land it this close to a sideline (or wider) and the coverage pins them
+    cornerSave: 9, // yards the corner takes off the return
+    hangSavePerS: 4, // yards saved per second of hang time over 3.6
+    bigReturnChance: 0.05,
+    tdPerYard: 0.004, // each yard of field position moves their touchdown odds
+    squibStartYd: 36,
+    squibBurnS: 9,
+    // When you kick: onside when trailing late; your call on a late kickoff with a small lead or a tie
+    onsideWindowS: 300,
+    onsideMaxDeficit: 16,
+    keyWindowS: 540,
+    keyMaxLead: 10,
+    onside: { powerBand: [0.36, 0.5], base: 0.08, bandBonus: 0.17, strikeBonus: 0.13, auto: 0.1, lostStartYd: 52 },
+    trust: { recovered: 7, pinned: 2, outOfBounds: -3 },
+    points: { recovered: 2, pinned: 0.5 },
   },
 
   story: {

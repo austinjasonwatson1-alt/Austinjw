@@ -2338,3 +2338,75 @@ button:focus-visible {
     bottom: 290px;
   }
 }
+
+/* League tab, report */
+.races {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+.race-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--muted);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.race-card.in {
+  border-top-color: var(--good);
+}
+.race-award {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 15px;
+}
+.race-rank {
+  font-family: var(--display);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--accent);
+}
+.race-card .note {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.race-leaders,
+.board {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.race-leaders span,
+.board span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.race-leaders li.me,
+.board li.me {
+  color: var(--accent);
+  font-weight: 700;
+}
+.lg-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.lg-controls .seg {
+  flex: 1 1 320px;
+}
+.lg-controls .toggle {
+  margin: 0;
+}
+.chip.tiny {
+  font-size: 10px;
+  padding: 1px 6px;
+  margin-left: 6px;
+}
+.report {
+  margin-bottom: 14px;
+}

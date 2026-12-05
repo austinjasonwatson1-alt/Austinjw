@@ -42,6 +42,8 @@ export interface SceneView {
   venue: Venue;
   snapT: number | null; // seconds into a bad snap (the ball wobbles)
   replay: boolean; // end-zone replay camera
+  kickoff: { targetY: number; onside: boolean } | null; // kickoff mode: aim at a spot on the ground (feet downfield)
+  powerBand: [number, number] | null; // target zone on the power meter (onside kicks)
   lookBoost: number; // camera tilt-up to follow the ball, ft
   shake: number; // 0..1
   power: number; // current power meter value
@@ -372,14 +374,16 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
     }
   }
 
-  // Broadcast line-of-scrimmage graphic
+  // Broadcast line-of-scrimmage graphic (field goals) or the ten-yard line an onside kick must reach
   const los = CONFIG.field.snapDepthYd * 3;
-  fillPoly(ctx, quad(cam, -half, half, los - 0.35, los + 0.35, 0.02), 'rgba(60,140,255,0.85)');
+  if (!v.kickoff) fillPoly(ctx, quad(cam, -half, half, los - 0.35, los + 0.35, 0.02), 'rgba(60,140,255,0.85)');
+  else if (v.kickoff.onside) fillPoly(ctx, quad(cam, -half, half, 30 - 0.4, 30 + 0.4, 0.02), 'rgba(255,223,107,0.9)');
+  const aimPoint = v.kickoff ? { x: v.aimX, y: v.kickoff.targetY, z: 0.6 } : { x: v.aimX, y: planeY, z: 14 };
 
   // Aim guide on the ground
   if (v.phase === 'aim' || v.phase === 'power' || v.phase === 'accuracy') {
     const pa = cam.project({ x: x0, y: 2, z: 0.05 });
-    const pb = cam.project({ x: v.aimX, y: planeY, z: 0.05 });
+    const pb = cam.project({ x: aimPoint.x, y: aimPoint.y, z: 0.05 });
     if (pa && pb) {
       ctx.save();
       ctx.setLineDash([10, 10]);
@@ -431,45 +435,64 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   const protect: { u: number; v: number; bulk: number }[] = [];
   for (let k = -4; k <= 4; k++) protect.push({ u: k * 3.05, v: -1.3 - (Math.abs(k) === 4 ? 0.6 : 0), bulk: Math.abs(k) <= 3 ? 1.18 : 1.0 });
   protect.push({ u: -15.5, v: -3.3, bulk: 1 }, { u: 15.5, v: -3.3, bulk: 1 });
-  protect.forEach((pl, i) => {
-    const fr = lineFrame(pl.u, pl.v, 1);
-    if (v.celebrateT !== null) {
-      const ct = v.celebrateT;
-      const prog = Math.max(0, Math.min(1, (ct - 0.15 - (i % 5) * 0.08) / 1.3));
-      const e = prog * prog * (3 - 2 * prog);
-      const ang = -1.75 + (i / (protect.length - 1)) * 3.5; // an arc on the far side of the kicker
-      const rad = 2.6 + (i % 3) * 1.1;
-      const target = at(frame(mobCenter, dir), Math.sin(ang) * rad, Math.cos(ang) * rad, 0);
-      const pos = { x: fr.origin.x + (target.x - fr.origin.x) * e, y: fr.origin.y + (target.y - fr.origin.y) * e, z: 0 };
-      const face = { x: mobCenter.x - pos.x || 0.01, y: mobCenter.y - pos.y || 0.01 };
-      addFig({ pose: celebratePose(frame(pos, face), pl.bulk, v.time, i, e), kit: P.team, facing: e > 0.4 ? 'toward' : 'away', number: nums[i], bulk: pl.bulk });
-      return;
-    }
-    addFig({ pose: linemanPose(fr, pl.bulk, v.time, i), kit: P.team, facing: 'away', number: nums[i], bulk: pl.bulk });
-  });
-  // The rush (facing us)
-  const dnums = ['91', '97', '55', '93', '99', '94', '95', '52', '90', '44', '98'];
-  for (let k = -4; k <= 4; k++) {
-    const bulk = Math.abs(k) <= 2 ? 1.15 : 1.02;
-    const fr = lineFrame(k * 3.3 + 1.6, 3 + Math.abs(k) * 0.25, -1);
-    addFig({ pose: rusherPose(fr, bulk, v.time, k + 4, rushK), kit: P.opponent, facing: 'toward', number: dnums[k + 4], bulk });
-  }
-  for (const sgn of [-1, 1]) {
-    const fr = lineFrame(sgn * 18.5, 2.4, -1);
-    addFig({ pose: rusherPose(fr, 1, v.time, sgn + 5, rushK), kit: P.opponent, facing: 'toward', number: sgn < 0 ? '44' : '98', bulk: 1 });
-  }
-  // Holder and kicker, framed on the ball spot facing the posts
+  // Holder and kicker are framed on the ball spot, facing the posts
   const spot = frame({ x: x0, y: 0, z: 0 }, dir);
   const made = v.made;
+  if (v.kickoff) {
+    // Kickoff: our coverage team lines up across the field and takes off with the kick.
+    const run = v.sinceContact === null ? 0 : Math.min(v.sinceContact, 4.5) * 24;
+    [-58, -46, -34, -22, -10, 10, 22, 34, 46, 58].forEach((u, i) => {
+      const fr = frame({ x: u, y: -3 + run, z: 0 }, { x: 0, y: 1 });
+      addFig({ pose: linemanPose(fr, 1, v.time * (run ? 3 : 1), i), kit: P.team, facing: 'away', number: nums[i], bulk: 1 });
+    });
+    // The return team
+    const front = v.kickoff.onside ? 36 : 45;
+    [-40, -20, 0, 20, 40].forEach((u, i) => {
+      addFig({ pose: rusherPose(frame({ x: u, y: front, z: 0 }, { x: 0, y: -1 }), 1, v.time, i, null), kit: P.opponent, facing: 'toward', number: String(40 + i * 7), bulk: 1 });
+    });
+    if (!v.kickoff.onside) {
+      for (const [u, y] of [[-30, 120], [30, 120], [0, 150], [-18, planeY - 45], [18, planeY - 45]]) {
+        addFig({ pose: rusherPose(frame({ x: u, y, z: 0 }, { x: 0, y: -1 }), 1, v.time, u, null), kit: P.opponent, facing: 'toward', number: '2' + Math.abs(u % 9), bulk: 1 });
+      }
+    }
+  } else {
+    protect.forEach((pl, i) => {
+      const fr = lineFrame(pl.u, pl.v, 1);
+      if (v.celebrateT !== null) {
+        const ct = v.celebrateT;
+        const prog = Math.max(0, Math.min(1, (ct - 0.15 - (i % 5) * 0.08) / 1.3));
+        const e = prog * prog * (3 - 2 * prog);
+        const ang = -1.75 + (i / (protect.length - 1)) * 3.5; // an arc on the far side of the kicker
+        const rad = 2.6 + (i % 3) * 1.1;
+        const target = at(frame(mobCenter, dir), Math.sin(ang) * rad, Math.cos(ang) * rad, 0);
+        const pos = { x: fr.origin.x + (target.x - fr.origin.x) * e, y: fr.origin.y + (target.y - fr.origin.y) * e, z: 0 };
+        const face = { x: mobCenter.x - pos.x || 0.01, y: mobCenter.y - pos.y || 0.01 };
+        addFig({ pose: celebratePose(frame(pos, face), pl.bulk, v.time, i, e), kit: P.team, facing: e > 0.4 ? 'toward' : 'away', number: nums[i], bulk: pl.bulk });
+        return;
+      }
+      addFig({ pose: linemanPose(fr, pl.bulk, v.time, i), kit: P.team, facing: 'away', number: nums[i], bulk: pl.bulk });
+    });
+    // The rush (facing us)
+    const dnums = ['91', '97', '55', '93', '99', '94', '95', '52', '90', '44', '98'];
+    for (let k = -4; k <= 4; k++) {
+      const bulk = Math.abs(k) <= 2 ? 1.15 : 1.02;
+      const fr = lineFrame(k * 3.3 + 1.6, 3 + Math.abs(k) * 0.25, -1);
+      addFig({ pose: rusherPose(fr, bulk, v.time, k + 4, rushK), kit: P.opponent, facing: 'toward', number: dnums[k + 4], bulk });
+    }
+    for (const sgn of [-1, 1]) {
+      const fr = lineFrame(sgn * 18.5, 2.4, -1);
+      addFig({ pose: rusherPose(fr, 1, v.time, sgn + 5, rushK), kit: P.opponent, facing: 'toward', number: sgn < 0 ? '44' : '98', bulk: 1 });
+    }
+    addFig({
+      pose: v.celebrateT !== null && v.celebrateT > 0.4 ? celebratePose(frame(at(spot, 1.2, 0.6, 0), dir), 0.95, v.time, 3, 1) : holderPose(spot, v.time, v.sinceContact, made),
+      kit: P.team,
+      facing: 'away',
+      number: '11',
+      bulk: 0.95,
+    });
+  }
   addFig({
-    pose: v.celebrateT !== null && v.celebrateT > 0.4 ? celebratePose(frame(at(spot, 1.2, 0.6, 0), dir), 0.95, v.time, 3, 1) : holderPose(spot, v.time, v.sinceContact, made),
-    kit: P.team,
-    facing: 'away',
-    number: '11',
-    bulk: 0.95,
-  });
-  addFig({
-    pose: kickerPose(spot, v.time, v.sinceLock, made === null ? null : { made }, v.sinceDecide),
+    pose: kickerPose(spot, v.time, v.sinceLock, made === null || v.kickoff ? null : { made }, v.sinceDecide),
     kit: P.team,
     facing: 'away',
     number: P.kickerNumber,
@@ -490,7 +513,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
 
   // Aim reticle
   if (v.phase === 'aim' || v.phase === 'power' || v.phase === 'accuracy') {
-    const p = cam.project({ x: v.aimX, y: planeY, z: 14 });
+    const p = cam.project(aimPoint);
     if (p) {
       const pulse = v.phase === 'aim' ? 1 + Math.sin(v.time * 6) * 0.08 : 1;
       const r = Math.max(10, Math.min(28, 2.4 * cam.scale(p.depth))) * pulse;
@@ -856,6 +879,16 @@ export function drawMeters(ctx: CanvasRenderingContext2D, w: number, h: number, 
   ctx.fillRect(px, py, pw, ph);
   ctx.fillStyle = 'rgba(255,70,50,0.22)';
   ctx.fillRect(px, py, pw, topY - py);
+  if (v.powerBand) {
+    // Onside kicks want a soft touch: stop inside the band.
+    const y0 = valToY(v.powerBand[1]);
+    const y1 = valToY(v.powerBand[0]);
+    ctx.fillStyle = 'rgba(41,209,107,0.35)';
+    ctx.fillRect(px - 5, y0, pw + 10, y1 - y0);
+    ctx.strokeStyle = '#29d16b';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px - 5, y0, pw + 10, y1 - y0);
+  }
   // fill
   const val = v.powerLocked ?? v.power;
   if (showPower) {

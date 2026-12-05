@@ -4,6 +4,7 @@ import { CONFIG, type Weather } from '../config';
 import { Rng } from '../sim/rng';
 import { COLLEGES, FIRST, HS_COLORS, LAST, MASCOTS, NFL_TEAMS, TOWNS } from './data';
 import { GameSim, type GameSetup } from './gamesim';
+import { advanceLeague, buildLeague, seasonAwards, syncMyTeam } from './league';
 import { makeRecordBook, updateRecords, type RecordBook, type RecordScope } from './records';
 import { advanceStandings, buildStandings, mySeed, sorted } from './standings';
 import { advanceNemesis, blankCounters, easeSlump, effectiveSkills, pressFor, startSlump, trackKicks, type PressConf } from './story';
@@ -210,6 +211,7 @@ function startSeason(c: Career) {
   }
   c.schedule = c.role === 'unsigned' ? [] : makeSchedule(c, rng);
   c.standings = c.role === 'unsigned' ? null : buildStandings(c, rng);
+  c.league = buildLeague(c);
   c.week = 0;
   c.inSeason = true;
   c.drillDone = false;
@@ -293,8 +295,30 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
 
   const trustBefore = c.trust;
   c.trust = Math.round(sim.trust);
+
+  // Kickoffs: recovered onside kicks and pinned returns pay too.
+  pts += sim.bonusPoints;
+  for (const k of sim.kickoffs) if (k.good && k.type !== 'squib') notes.push(`${k.text}.`);
+  const ty = (c.tally ??= { askYes: 0, askNo: 0, vouchMade: 0, vouchMiss: 0, onsideAtt: 0, onsideRec: 0, keyKickoffs: 0, pinned: 0, kickoffOob: 0, slumps: 0, cuts: 0 });
+  ty.askYes += sim.asks.yes;
+  ty.askNo += sim.asks.no;
+  for (const k of kicks) if (k.vouched) k.made ? ty.vouchMade++ : ty.vouchMiss++;
+  for (const k of sim.kickoffs) {
+    if (k.type === 'onside') {
+      ty.onsideAtt++;
+      if (k.good) ty.onsideRec++;
+    } else {
+      ty.keyKickoffs++;
+      if (/pinned/.test(k.text)) ty.pinned++;
+      if (/out of bounds/.test(k.text)) ty.kickoffOob++;
+    }
+  }
   pts *= P.levelMult[stageLevel(c.stage)];
   c.points += pts;
+  if (c.season) {
+    c.season.pts = (c.season.pts ?? 0) + pts;
+    c.season.trustEnd = c.trust;
+  }
 
   // Season line
   const s = c.season!;
@@ -314,7 +338,7 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
       if (c.stage === 'nfl') c.lastTen = [...c.lastTen, k.made].slice(-10);
     }
     if (k.made) s.points += k.xp ? 1 : 3;
-    c.log.push({ d: k.d, made: k.made, xp: k.xp, stage: s.stage });
+    c.log.push({ d: k.d, made: k.made, xp: k.xp, stage: s.stage, ...(k.pressure >= 0.6 ? { p: true } : {}), ...(k.gw ? { gw: true } : {}), ...(k.vouched ? { v: true } : {}) });
   }
   if (c.role === 'backup') c.rivalForm = [...c.rivalForm, ...sim.rivalKicks.filter((k) => !k.xp).map((k) => k.made)].slice(-6);
 
@@ -326,6 +350,9 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
 
   // Standings: everyone else plays this week too.
   if (c.standings && !g.playoff) advanceStandings(c.standings, rng, g.opp.name, us > them ? true : us < them ? false : null);
+
+  // The rest of the league kicks this week too (regular season only: that's what voters see).
+  if (c.league && !g.playoff) advanceLeague(c, c.league, rng, kicks, sim.rivalKicks);
 
   // Records
   const callObjs = updateRecords(c, kicks, s.fgm);
@@ -347,6 +374,7 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
   const clutchMiss = fgs.some((k) => !k.made && (k.gw || g.playoff));
   const clutchMake = fgs.some((k) => k.made && k.gw);
   if (clutchMiss) {
+    if (c.tally) c.tally.slumps++;
     startSlump(c, g.playoff ? `Missed in the ${g.label ?? 'playoffs'}` : 'Missed with the game on the line');
     notes.push("That miss will stick with you. You're in a slump: your composure and touch take a hit until it fades or you make a big one.");
   } else {
@@ -363,6 +391,7 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
   else if (fgs.filter((k) => !k.made).length >= 2) press = pressFor('rough', c.kicker.name, `${fgs.filter((k) => !k.made).length} misses`);
 
   jobChecks(c, rng, notes);
+  if (c.league) syncMyTeam(c, c.league);
   c.week += 1;
   c.drillDone = false;
   advanceSchedule(c, rng);
@@ -389,6 +418,7 @@ function jobChecks(c: Career, rng: Rng, notes: string[]) {
     const pct = att ? c.lastTen.filter(Boolean).length / att : 1;
     if ((att >= 8 && pct < C().nfl.cutPct) || c.trust < C().nfl.cutTrust) {
       notes.push(`Released by the ${c.team!.name}.`);
+      if (c.tally) c.tally.cuts++;
       news(c, `The ${c.team!.name} release ${c.kicker.name}.`);
       c.role = 'unsigned';
       c.contract = null;
@@ -477,34 +507,17 @@ function advanceSchedule(c: Career, rng: Rng) {
 // ---------------------------------------------------------------------------
 // Season end, honors, transitions
 
-function seasonHonors(c: Career): string[] {
-  const s = c.season!;
-  const H = C().honors;
-  const pct = s.fga ? s.fgm / s.fga : 0;
-  const out: string[] = [];
-  if (s.role === 'unsigned' || s.fga === 0) return out;
-  if (s.stage === 'hs' && pct >= H.allState.pct && s.fgm >= H.allState.made && s.long >= H.allState.long) out.push('All-State');
-  if (s.stage === 'college') {
-    if (pct >= H.allConference.pct && s.fgm >= H.allConference.made) out.push(`All-${c.team?.conference ?? 'Conference'}`);
-    if (pct >= H.allAmerican.pct && s.fgm >= H.allAmerican.made && s.long >= H.allAmerican.long) out.push('All-American');
-    if (pct >= H.nationalAward.pct && s.fgm >= H.nationalAward.made && s.long >= H.nationalAward.long) out.push('National Kicker of the Year');
-  }
-  if (s.stage === 'nfl') {
-    if (pct >= H.proBowl.pct && s.fgm >= H.proBowl.made) out.push('Pro Bowl');
-    if (pct >= H.allPro.pct && s.fgm >= H.allPro.made && s.long >= H.allPro.long) out.push('First-team All-Pro');
-  }
-  return out;
-}
-
 function endSeason(c: Career) {
   const s = c.season!;
   c.inSeason = false;
-  const honors = seasonHonors(c);
+  // Honors are races against the rest of the league.
+  const honors = s.role === 'unsigned' || s.fga === 0 ? [] : seasonAwards(c);
   const A = C().points.awards;
   for (const h of honors) {
     s.honors.push(h);
     c.honors.push(`${c.year} ${h}`);
-    const bonus = h === 'All-State' ? A.allState : h.startsWith('All-') && h !== 'All-American' ? A.allConference : h === 'All-American' ? A.allAmerican : h === 'National Kicker of the Year' ? A.nationalAward : h === 'Pro Bowl' ? A.proBowl : A.allPro;
+    const bonus =
+      h === 'All-State' ? A.allState : h === 'All-American' ? A.allAmerican : h === 'National Kicker of the Year' ? A.nationalAward : h === 'Pro Bowl' || h === 'Second-team All-Pro' ? A.proBowl : h === 'First-team All-Pro' ? A.allPro : A.allConference;
     c.points += bonus;
     news(c, `${c.kicker.name} named ${h}.`);
   }
@@ -935,6 +948,7 @@ export function simUnsignedWeek(c0: Career): Career {
   const rng = rngFor(c, 'unsigned');
   c.week += 1;
   c.unsignedWeeks += 1;
+  if (c.league) advanceLeague(c, c.league, rng, [], []);
   if (c.week >= C().seasons.nfl.games) {
     c.season!.postseason = 'Unsigned';
     endSeason(c);
@@ -981,6 +995,8 @@ export function resolveTryout(c0: Career, makes: boolean[]): Career {
     c.season = { ...c.season!, team: c.team.name, teamShort: c.team.short, role: 'starter' };
     c.standings = buildStandings(c, rng);
     if (c.standings) for (let w = 0; w < c.week; w++) advanceStandings(c.standings, rng, null, rng.next() < 0.5);
+    if (c.league) syncMyTeam(c, c.league);
+    else c.league = buildLeague(c);
     news(c, `${c.kicker.name} hits ${m}/${makes.length} and signs with the ${c.team.name}.`);
   } else {
     c.pending = null;
@@ -1103,7 +1119,7 @@ export function campCost(from: number, to: number) {
 /** Fill in fields added after a save was made (records, standings). */
 export function migrateCareer(c0: Career): Career {
   const needBooks = c0.collegeBooks === undefined && (c0.stage === 'college' || c0.history.some((h) => h.stage === 'college'));
-  if (c0.records !== undefined && c0.standings !== undefined && c0.counters !== undefined && !needBooks) return c0;
+  if (c0.records !== undefined && c0.standings !== undefined && c0.counters !== undefined && !needBooks && c0.league !== undefined) return c0;
   const c = clone(c0);
   const rng = rngFor(c, 'migrate');
   if (c.records === undefined) {
@@ -1155,6 +1171,16 @@ export function migrateCareer(c0: Career): Career {
         if (e.kind === 'careerPts') e.mine = lines.reduce((a, h) => a + h.points, 0);
         if (e.mine > e.value) e.brokenYear = lastYear;
       }
+    }
+  }
+  if (c.league === undefined) {
+    c.league = c.inSeason ? buildLeague(c) : null;
+    if (c.league) {
+      // Catch the league up to the weeks already played, then credit my season so far.
+      const played = c.role === 'unsigned' ? c.week : c.schedule.slice(0, c.week).filter((g) => !g.playoff).length;
+      for (let w = 0; w < played; w++) advanceLeague(c, c.league, rng, [], []);
+      const me = c.league.kickers.find((k) => k.me);
+      if (me && c.season) Object.assign(me, { fgm: c.season.fgm, fga: c.season.fga, xpm: c.season.xpm, xpa: c.season.xpa, long: c.season.long });
     }
   }
   if (c.standings === undefined) {

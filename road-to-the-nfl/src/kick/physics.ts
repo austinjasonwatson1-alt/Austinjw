@@ -83,6 +83,24 @@ export interface KickResult {
   /** Signed meter units beyond the sweet spot (negative = left). 0 when inside. */
   strikeMiss: number;
   windActualMph: number;
+  /** Set when this was a kickoff or onside kick. */
+  ko?: KickoffInfo;
+}
+
+export type KickoffType = 'deep' | 'pin' | 'onside';
+
+export interface KickoffInfo {
+  type: KickoffType;
+  landYd: number; // yards downfield from the tee
+  landXFt: number;
+  hangS: number;
+  outOfBounds: boolean;
+  touchback: boolean;
+  startYd: number; // the receiving team's own yard line after the play
+  recovered: boolean; // onside kicks
+  good: boolean; // a good result for the kicking team
+  call: string;
+  sub: string;
 }
 
 export const MPH_TO_FTS = 5280 / 3600;
@@ -448,4 +466,118 @@ export function describeWind(mph: number, toDeg: number): string {
   if (cross < -0.38) parts.push('right to left');
   const txt = parts.join(', ');
   return txt.charAt(0).toUpperCase() + txt.slice(1);
+}
+
+// ---------------------------------------------------------------------------
+// Kickoffs and onside kicks. The ball is on a tee at y = 0 (your own 35 or 40).
+
+export function kickoffGoalLineYd(level: LevelKey): number {
+  return 100 - CONFIG.kickoff.spotYd[level];
+}
+
+export function resolveKickoff(setup: KickSetup, input: KickInputs, kicker: KickerRatings, rng: Rng, type: KickoffType): KickResult {
+  const K = CONFIG.kickoff;
+  const S = CONFIG.strike;
+  const goalLine = kickoffGoalLineYd(setup.level);
+  const T = CONFIG.trajectory[input.trajectory ?? 'normal'];
+  const windActualMph = Math.max(0, setup.windMph * (1 + CONFIG.wind.gustSigma * rng.normal()));
+  const windPush = CONFIG.wind.effectScale * rate(kicker.windControl, CONFIG.ratings.windEffect) * T.windMult;
+  const w = windVectorFtS(windActualMph * windPush, setup.windToDeg + CONFIG.wind.dirJitterDeg * rng.normal());
+
+  const sHalf = sweetSpotHalf(kicker, input.power, setup.weather);
+  const e = Math.max(-1, Math.min(1, input.accuracy));
+  const inSweetSpot = Math.abs(e) <= sHalf;
+  const beyond = inSweetSpot ? 0 : Math.sign(e) * (Math.abs(e) - sHalf);
+  let errDeg = inSweetSpot ? (e / sHalf) * S.insideMaxErrDeg : Math.sign(e) * S.insideMaxErrDeg + beyond * S.outsideErrDegPerUnit;
+  errDeg += rng.normal() * rate(kicker.consistency, CONFIG.ratings.driftSigmaDeg);
+  const dir = Math.atan2(input.aimXFt, (type === 'onside' ? 12 : goalLine) * 3) + (errDeg * Math.PI) / 180;
+  const full = launchSpeedForRange(weatherRangeYd(kicker, setup.weather));
+  const half = CONFIG.field.halfWidthFt;
+
+  if (type === 'onside') {
+    const O = K.onside;
+    // A soft, bouncing ball: it has to go 10 yards, and not much more.
+    const v0 = 42 + 62 * Math.min(1, input.power);
+    const run = integrate(launchState(0, dir, v0, 9), { windX: 0, windY: 0, hookAccel: 0, v0, bounce: true, maxT: 4 });
+    const end = run.samples[run.samples.length - 1];
+    const inBand = input.power >= O.powerBand[0] && input.power <= O.powerBand[1];
+    const tooShort = input.power < O.powerBand[0] - 0.08;
+    const oob = Math.abs(end.x) > half;
+    const p = tooShort || oob ? 0 : O.base + (inBand ? O.bandBonus : 0) + (inSweetSpot ? O.strikeBonus : 0);
+    const recovered = rng.next() < p;
+    const call = recovered ? 'RECOVERED!' : tooShort ? "DIDN'T GO TEN YARDS" : oob ? 'OUT OF BOUNDS' : 'THEY FALL ON IT';
+    const sub = recovered
+      ? 'A perfect hop, and your team comes up with it'
+      : tooShort
+        ? 'Too soft. It has to travel ten yards'
+        : `${inBand ? 'Good pace' : input.power > O.powerBand[1] ? 'Hit it too hard' : 'A little soft'} · ${inSweetSpot ? 'clean strike' : 'mishit'} · ${Math.round(p * 100)}% chance`;
+    const path = toPath(run.samples);
+    return {
+      outcome: recovered ? 'GOOD' : 'SHORT',
+      made: recovered,
+      path,
+      decideIndex: Math.min(path.length - 1, Math.floor(path.length * 0.75)),
+      crossXFt: null,
+      crossZFt: null,
+      carryYd: end.y / 3,
+      missByFt: 0,
+      shortByYd: 0,
+      inSweetSpot,
+      strikeMiss: beyond,
+      slowMo: false,
+      windActualMph,
+      ko: { type, landYd: end.y / 3, landXFt: end.x, hangS: 0, outOfBounds: oob, touchback: false, startYd: K.onside.lostStartYd, recovered, good: recovered, call, sub },
+    };
+  }
+
+  const v0 = full * powerSpeedFrac(input.power) * K.speedMult * T.speedMult;
+  const run = integrate(launchState(0, dir, v0, T.angleDeg + K.angleBonusDeg), { windX: w.x, windY: w.y, hookAccel: beyond * S.hookAccelPerUnit, v0, bounce: true, maxT: 9 });
+  const gi = run.firstGroundIndex < 0 ? run.samples.length - 1 : run.firstGroundIndex;
+  const land = run.samples[gi];
+  const landYd = land.y / 3;
+  const oob = Math.abs(land.x) > half && landYd < goalLine + 10;
+  const touchback = !oob && landYd >= goalLine;
+  let startYd: number;
+  let call: string;
+  let sub: string;
+  let good: boolean;
+  if (oob) {
+    startYd = K.outOfBoundsYd[setup.level];
+    call = 'OUT OF BOUNDS';
+    sub = `Penalty. They start at their own ${startYd}`;
+    good = false;
+  } else if (touchback) {
+    startYd = K.touchbackYd[setup.level];
+    call = 'TOUCHBACK';
+    sub = `Into the end zone. They start at their own ${startYd}`;
+    good = true;
+  } else {
+    const corner = Math.abs(land.x) >= half - K.cornerFt;
+    let ret = rng.range(K.returnYd[0], K.returnYd[1]) - (corner ? K.cornerSave : 0) - Math.max(0, land.t - 3.6) * K.hangSavePerS;
+    const big = rng.next() < K.bigReturnChance * (corner ? 0.4 : 1);
+    if (big) ret += rng.range(18, 40);
+    ret = Math.max(2, ret);
+    startYd = Math.round(Math.min(95, goalLine - landYd + ret));
+    const tb = K.touchbackYd[setup.level];
+    good = startYd < tb;
+    call = startYd <= tb - 8 ? `PINNED AT THE ${startYd}!` : big ? `BIG RETURN TO THE ${startYd}` : `RETURNED TO THE ${startYd}`;
+    sub = `Landed at the ${Math.max(1, Math.round(goalLine - landYd))}${corner ? ', in the corner' : ''} · ${land.t.toFixed(1)}s hang time`;
+  }
+  const path = toPath(run.samples);
+  return {
+    outcome: good ? 'GOOD' : 'SHORT',
+    made: good,
+    path,
+    decideIndex: Math.min(path.length - 1, Math.floor(gi / SAMPLE_EVERY)),
+    crossXFt: null,
+    crossZFt: null,
+    carryYd: landYd,
+    missByFt: 0,
+    shortByYd: 0,
+    inSweetSpot,
+    strikeMiss: beyond,
+    slowMo: false,
+    windActualMph,
+    ko: { type, landYd, landXFt: land.x, hangS: land.t, outOfBounds: oob, touchback, startYd, recovered: false, good, call, sub },
+  };
 }

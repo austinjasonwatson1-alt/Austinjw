@@ -29,7 +29,9 @@ import {
 import { accentFor } from '../../career/look';
 import { playoffRace, sorted } from '../../career/standings';
 import { bookName, type RecordBook } from '../../career/records';
-import { addLegacy, blankCounters, TRAITS } from '../../career/story';
+import { addLegacy, blankCounters, readSettings, TRAITS } from '../../career/story';
+import { awardRaces, awardScore, draftBoard, pct as lgPct, points as lgPoints, type LeagueKicker } from '../../career/league';
+import { careerReport } from '../../career/report';
 import { coachRangeYd, levelCost, nextLevelEffect, overall, SKILLS } from '../../career/progression';
 import { saveCareer } from '../../career/save';
 import type { Career, Offer, SkillKey } from '../../career/types';
@@ -37,7 +39,7 @@ import { maxRangeYd, type Hash, type KickSetup } from '../../kick/physics';
 import { GameDay, TrustMeter } from './GameDay';
 import { KickSeries, type SeriesKick } from './KickSeries';
 
-type Tab = 'home' | 'schedule' | 'skills' | 'practice' | 'depth' | 'stats';
+type Tab = 'home' | 'schedule' | 'league' | 'skills' | 'practice' | 'depth' | 'stats';
 type Overlay =
   | { kind: 'game' }
   | { kind: 'series'; title: string; intro: string; kicks: SeriesKick[]; rival?: { name: string; results: boolean[] }; verdict?: (m: boolean[]) => string; done: (m: boolean[]) => void }
@@ -104,6 +106,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
             [
               ['home', 'Home'],
               ['schedule', 'Schedule'],
+              ['league', 'League'],
               ['skills', `Skills${Math.floor(c.points) >= 1 ? ` · ${Math.floor(c.points)}` : ''}`],
               ['practice', 'Practice'],
               ['depth', 'Depth chart'],
@@ -121,6 +124,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
         {!saved && <p className="note warn">Saving is blocked in this browser window, so this career will not be kept after you close it.</p>}
         {tab === 'home' && <Home c={c} setC={setC} setOverlay={setOverlay} goSkills={() => setTab('skills')} />}
         {tab === 'schedule' && <Schedule c={c} />}
+        {tab === 'league' && <LeagueView c={c} />}
         {tab === 'skills' && <Skills c={c} setC={setC} />}
         {tab === 'practice' && <Practice c={c} setC={setC} setOverlay={setOverlay} />}
         {tab === 'depth' && <Depth c={c} />}
@@ -674,6 +678,7 @@ function Stats({ c, hideTotals = false }: { c: Career; hideTotals?: boolean }) {
   const t = careerTotals({ ...c, history: lines });
   return (
     <div className="stats">
+      {!hideTotals && <ReportButton c={c} />}
       <div className="line-grid wide" hidden={hideTotals}>
         <Stat k="Field goals" v={`${t.fgm}/${t.fga}`} />
         <Stat k="FG%" v={t.fga ? Math.round((t.fgm / t.fga) * 100) : '—'} />
@@ -977,5 +982,158 @@ function BookView({ b }: { b: RecordBook }) {
         })}
       </div>
     </>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// The league: every other kicker, the award races and the draft board
+
+const ORD = (n: number) => (n === 1 ? '1st' : n === 2 ? '2nd' : n === 3 ? '3rd' : `${n}th`);
+
+function LeagueView({ c }: { c: Career }) {
+  const lg = c.league;
+  const [sort, setSort] = useState<'score' | 'pct' | 'made' | 'long' | 'pts'>('score');
+  const [mine, setMine] = useState(false);
+  if (!lg) return <p className="note">No league table right now. It starts with your next season.</p>;
+  const me = lg.kickers.find((k) => k.me);
+  const races = awardRaces(c);
+  const key = (k: LeagueKicker) => (sort === 'score' ? awardScore(k, lg.level) : sort === 'pct' ? (k.fga >= 3 ? lgPct(k) : -1) : sort === 'made' ? k.fgm : sort === 'long' ? k.long : lgPoints(k));
+  const rows = (mine && me ? lg.kickers.filter((k) => k.conf === me.conf) : lg.kickers).slice().sort((a, b) => key(b) - key(a));
+  const board = draftBoard(c);
+  const myBoard = board.findIndex((b) => b.k.me) + 1;
+  return (
+    <div className="league">
+      {races.length > 0 && (
+        <>
+          <h2>Award races</h2>
+          <div className="races">
+            {races.map((r) => {
+              const inSpot = r.award === 'Second-team All-Pro' ? r.rank === 2 : r.rank > 0 && r.rank <= r.spots;
+              return (
+                <div key={r.award} className={`race-card ${inSpot ? 'in' : ''}`}>
+                  <div className="race-award">{r.award}</div>
+                  <div className="race-rank">{r.rank ? ORD(r.rank) : '-'}</div>
+                  <div className="note">
+                    {r.award === 'Second-team All-Pro' ? 'Goes to the runner-up' : `Top ${r.spots} in ${r.pool}`} · {inSpot ? "you're in right now" : 'you need to climb'}
+                  </div>
+                  <ol className="race-leaders">
+                    {r.leaders.map((k) => (
+                      <li key={k.id} className={k.me ? 'me' : ''}>
+                        {k.name} <span>{k.short} · {k.fgm}/{k.fga}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              );
+            })}
+          </div>
+          <p className="note">Voters weigh makes and accuracy, with a little credit for a long one. Only regular-season kicks count.</p>
+        </>
+      )}
+      <h2>{lg.title}</h2>
+      <div className="lg-controls">
+        <div className="seg">
+          {(
+            [
+              ['score', 'Award race'],
+              ['pct', 'FG%'],
+              ['made', 'Made'],
+              ['long', 'Long'],
+              ['pts', 'Points'],
+            ] as const
+          ).map(([k, l]) => (
+            <button key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>
+              {l}
+            </button>
+          ))}
+        </div>
+        {lg.level !== 'hs' && me && (
+          <label className="toggle">
+            <input id="lgmine" type="checkbox" checked={mine} onChange={() => setMine(!mine)} /> Only the {me.conf}
+          </label>
+        )}
+      </div>
+      <div className="table-wrap">
+        <table className="tbl standings">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Kicker</th>
+              <th>Team</th>
+              <th>OVR</th>
+              <th>FG</th>
+              <th>%</th>
+              <th>Long</th>
+              <th>XP</th>
+              <th>Pts</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((k, i) => (
+              <tr key={k.id} className={k.me ? 'me' : ''}>
+                <td>{i + 1}</td>
+                <td>
+                  {k.name}
+                  {k.rival && <span className="chip tiny">Rival</span>}
+                </td>
+                <td>
+                  <i className="dot" style={{ background: k.primary }} />
+                  {k.short}
+                </td>
+                <td>{k.overall}</td>
+                <td>
+                  {k.fgm}/{k.fga}
+                </td>
+                <td>{k.fga ? Math.round(lgPct(k) * 100) : '-'}</td>
+                <td>{k.long || '-'}</td>
+                <td>
+                  {k.xpm}/{k.xpa}
+                </td>
+                <td>{lgPoints(k)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {lg.level === 'college' && (
+        <>
+          <h2>Draft board · kickers</h2>
+          <p className="note">
+            Juniors and seniors only. Two or three kickers get drafted in a typical year.{' '}
+            {myBoard ? `Scouts have you ${ORD(myBoard)} of ${board.length}.` : "You're not draft-eligible until your junior year."}
+          </p>
+          <ol className="board">
+            {board.slice(0, 8).map((b) => (
+              <li key={b.k.id} className={b.k.me ? 'me' : ''}>
+                {b.k.name} <span>{b.k.short} · {b.k.year === 3 ? 'Jr' : 'Sr'} · OVR {b.k.overall} · {b.k.fgm}/{b.k.fga}</span>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ReportButton({ c }: { c: Career }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'show'>('idle');
+  const text = state === 'idle' ? '' : careerReport(c, readSettings().difficulty);
+  return (
+    <div className="report">
+      <button
+        className="ghost small"
+        onClick={() => {
+          const t = careerReport(c, readSettings().difficulty);
+          navigator.clipboard
+            .writeText(t)
+            .then(() => setState('copied'))
+            .catch(() => setState('show'));
+        }}
+      >
+        {state === 'copied' ? 'Report copied' : 'Copy career report'}
+      </button>
+      <span className="note"> Your real numbers in plain text. Paste it to Claude to tune the game to how you play.</span>
+      {state !== 'idle' && <textarea className="code-box" readOnly value={text} aria-label="Career report" onFocus={(e) => e.currentTarget.select()} />}
+    </div>
   );
 }

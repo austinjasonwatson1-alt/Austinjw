@@ -67,12 +67,36 @@ export interface AskMoment {
   them: number;
 }
 
-type Yielded = { line: TickerLine } | { kick: KickMoment } | { ask: AskMoment };
+/** A kickoff that matters: an onside kick when trailing late, or your call on a late kickoff with the game close. */
+export interface KickoffMoment {
+  type: 'onside' | 'key';
+  q: number;
+  clock: string;
+  us: number;
+  them: number;
+}
+
+/** What happened on the kickoff, reported back to the sim. */
+export interface KickoffAnswer {
+  recovered?: boolean; // onside
+  startYd?: number; // where the other team starts (their own yard line)
+  squib?: boolean;
+  quality?: 'pinned' | 'touchback' | 'returned' | 'outOfBounds';
+}
+
+export interface KickoffLog {
+  type: 'onside' | 'deep' | 'squib';
+  text: string;
+  good: boolean;
+}
+
+type Yielded = { line: TickerLine } | { kick: KickMoment } | { ask: AskMoment } | { kickoff: KickoffMoment };
 
 export interface SimStep {
   line?: TickerLine;
   kick?: KickMoment;
   ask?: AskMoment;
+  kickoff?: KickoffMoment;
   done: boolean;
 }
 
@@ -86,6 +110,12 @@ export class GameSim {
   ot = false;
   trust: number;
   myKicks: KickLog[] = [];
+  kickoffs: KickoffLog[] = [];
+  bonusPoints = 0; // skill points from kickoffs
+  asks = { yes: 0, no: 0 };
+  private koWaiting: KickoffMoment | null = null;
+  private koAnswer: KickoffAnswer | null = null;
+  private nextOppMod = 0; // field position after a kickoff shifts their next drive
   rivalKicks: KickLog[] = [];
   lines: TickerLine[] = [];
   done = false;
@@ -109,14 +139,25 @@ export class GameSim {
     if (this.done) return { done: true };
     if (this.waiting) return { kick: this.waiting, done: false };
     if (this.asking) return { ask: this.asking, done: false };
+    if (this.koWaiting) return { kickoff: this.koWaiting, done: false };
     const r = this.gen.next(undefined);
     return this.handle(r);
+  }
+
+  /** Report what happened on a kickoff the sim stopped for. */
+  answerKickoff(a: KickoffAnswer): SimStep {
+    if (!this.koWaiting) return this.next();
+    this.koWaiting = null;
+    this.koAnswer = a;
+    return this.handle(this.gen.next(undefined));
   }
 
   /** Answer the coach: true = "I've got it". */
   answerAsk(yes: boolean): SimStep {
     if (!this.asking) return this.next();
     this.asking = null;
+    if (yes) this.asks.yes++;
+    else this.asks.no++;
     return this.handle(this.gen.next(yes));
   }
 
@@ -132,6 +173,11 @@ export class GameSim {
     let step = this.next();
     let guard = 0;
     while (!step.done && guard++ < 5000) {
+      if (step.kickoff) {
+        const K = CONFIG.kickoff;
+        step = this.answerKickoff(step.kickoff.type === 'onside' ? { recovered: this.rng.next() < K.onside.auto } : { startYd: K.touchbackYd[this.s.level], quality: 'touchback' });
+        continue;
+      }
       if (step.ask) {
         step = this.answerAsk(autoMakeProb(this.s.kicker, step.ask.distance, this.s.weather, this.s.windMph, 0.3) > 0.55);
         continue;
@@ -152,6 +198,10 @@ export class GameSim {
     if ('kick' in v) {
       this.waiting = v.kick;
       return { kick: v.kick, done: false };
+    }
+    if ('kickoff' in v) {
+      this.koWaiting = v.kickoff;
+      return { kickoff: v.kickoff, done: false };
     }
     if ('ask' in v) {
       this.asking = v.ask;
@@ -213,8 +263,12 @@ export class GameSim {
         }
       } else this.t -= dur;
 
+      const before = this.us;
       yield* this.drive(poss, lastPlay);
-      poss = poss === 'us' ? 'them' : 'us';
+      // After we score, the kickoff can matter.
+      let keep = false;
+      if (poss === 'us' && this.us > before && !lastPlay) keep = yield* this.kickoffAfterScore();
+      if (!keep) poss = poss === 'us' ? 'them' : 'us';
 
       if (lastPlay) {
         if (this.q === 2) {
@@ -252,6 +306,10 @@ export class GameSim {
     const margin = side === 'us' ? this.us - this.them : this.them - this.us;
     const late = (this.q === 4 && this.t < 150) || lastPlay || this.ot;
     let td = base.td + diff;
+    if (side === 'them' && this.nextOppMod !== 0) {
+      td += this.nextOppMod;
+      this.nextOppMod = 0;
+    }
     let fg = base.fgChance;
     if (late && margin >= -3) {
       // Late and close or ahead: bleed clock, settle for points.
@@ -294,6 +352,67 @@ export class GameSim {
       return;
     }
     yield this.line(`${team.name} punt after ${this.rng.int(3, 9)} plays.`);
+  }
+
+  /** Returns true when we keep the ball (a recovered onside kick). */
+  private *kickoffAfterScore(): Generator<Yielded, boolean, boolean | undefined> {
+    const K = CONFIG.kickoff;
+    const margin = this.us - this.them;
+    const secs = this.secondsLeftInGame();
+    const mine = this.s.role === 'starter';
+    const tb = K.touchbackYd[this.s.level];
+    const moment = (type: 'onside' | 'key'): KickoffMoment => ({ type, q: this.q, clock: this.clock(), us: this.us, them: this.them });
+
+    if (this.q === 4 && secs <= K.onsideWindowS && margin < 0 && margin >= -K.onsideMaxDeficit) {
+      yield this.line(`${this.s.us.name} trail by ${-margin} with ${this.clock()} left. They line up for the ONSIDE KICK.`, 'coach');
+      let recovered: boolean;
+      if (mine) {
+        yield { kickoff: moment('onside') };
+        recovered = !!this.koAnswer?.recovered;
+        this.koAnswer = null;
+      } else recovered = this.rng.next() < K.onside.auto;
+      this.t = Math.max(1, this.t - 5);
+      if (recovered) {
+        if (mine) {
+          this.trust = Math.min(100, this.trust + K.trust.recovered);
+          this.bonusPoints += K.points.recovered;
+        }
+        this.kickoffs.push({ type: 'onside', text: 'Onside kick recovered', good: true });
+        yield this.line(`RECOVERED! ${this.s.us.name} get the ball right back.`, mine ? 'me' : 'us');
+        return true;
+      }
+      this.kickoffs.push({ type: 'onside', text: 'Onside kick lost', good: false });
+      this.nextOppMod = (K.onside.lostStartYd - tb) * K.tdPerYard;
+      yield this.line(`${this.s.them.name} fall on the onside kick near midfield.`, 'them');
+      return false;
+    }
+
+    if (mine && this.q === 4 && secs <= K.keyWindowS && margin >= 0 && margin <= K.keyMaxLead) {
+      yield this.line(`${margin === 0 ? 'Tie game' : `${this.s.us.name} lead by ${margin}`}, ${this.clock()} left. This kickoff matters.`, 'coach');
+      yield { kickoff: moment('key') };
+      const a = this.koAnswer ?? { startYd: tb, quality: 'touchback' as const };
+      this.koAnswer = null;
+      const start = a.startYd ?? tb;
+      this.nextOppMod = (start - tb) * K.tdPerYard;
+      if (a.squib) {
+        this.t = Math.max(1, this.t - K.squibBurnS);
+        this.kickoffs.push({ type: 'squib', text: `Squib kick, they start at their ${start}`, good: true });
+        yield this.line(`Squib kick. No return, ${K.squibBurnS} seconds gone. ${this.s.them.name} start at their own ${start}.`, 'me');
+      } else if (a.quality === 'outOfBounds') {
+        this.trust = Math.max(0, this.trust + K.trust.outOfBounds);
+        this.kickoffs.push({ type: 'deep', text: `Kickoff out of bounds, they start at their ${start}`, good: false });
+        yield this.line(`The kickoff sails OUT OF BOUNDS. ${this.s.them.name} start at their own ${start}.`, 'me');
+      } else if (a.quality === 'pinned') {
+        this.trust = Math.min(100, this.trust + K.trust.pinned);
+        this.bonusPoints += K.points.pinned;
+        this.kickoffs.push({ type: 'deep', text: `Kickoff pinned them at their ${start}`, good: true });
+        yield this.line(`A beauty of a kickoff. ${this.s.them.name} are pinned at their own ${start}.`, 'me');
+      } else {
+        this.kickoffs.push({ type: 'deep', text: a.quality === 'touchback' ? 'Kickoff: touchback' : `Kickoff returned to their ${start}`, good: start <= tb });
+        yield this.line(a.quality === 'touchback' ? `Touchback. ${this.s.them.name} start at their own ${start}.` : `${this.s.them.name} return the kickoff to their own ${start}.`, start <= tb ? 'me' : 'them');
+      }
+    }
+    return false;
   }
 
   private driveFlavor(): string {
