@@ -21,7 +21,7 @@ export class Camera {
 
   constructor(
     readonly pos: Vec3,
-    target: Vec3,
+    readonly target: Vec3,
     readonly f: number,
     readonly cx: number,
     readonly cy: number,
@@ -81,4 +81,12 @@ export class Camera {
     }
     return out.map((c) => this.projCam(c));
   }
+}
+
+/** Blend two cameras (position, aim and zoom) for moves like the skycam sweep. */
+export function blendCameras(a: Camera, b: Camera, t: number): Camera {
+  const e = t * t * (3 - 2 * t);
+  const l = (p: number, q: number) => p + (q - p) * e;
+  const v = (p: Vec3, q: Vec3): Vec3 => ({ x: l(p.x, q.x), y: l(p.y, q.y), z: l(p.z, q.z) });
+  return new Camera(v(a.pos, b.pos), v(a.target, b.target), l(a.f, b.f), l(a.cx, b.cx), l(a.cy, b.cy));
 }

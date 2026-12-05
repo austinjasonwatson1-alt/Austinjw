@@ -15,6 +15,13 @@ npm run sim:games              # average scores and kicks per game at each level
 npm run sim:careers            # plays 8 simulated careers and prints how they went
 ```
 
+## Graphics
+
+The kick scene is real 3D (three.js): a lit stadium bowl with a crowd, a painted field, 3D players and shadows, a
+skycam sweep into each game kick, and replays from the end zone, the sideline or a skycam. Everything is built in code,
+with no model or image files. **Classic 2D** is still there (start screen → Graphics), and the game falls back to it on
+its own when a browser can't do WebGL.
+
 ## Play offline
 
 `npm run build:page -- road-to-the-nfl.html` packs the whole game, fonts included, into one HTML file that needs no
@@ -78,7 +85,8 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
 ## Layout
 
 - `src/kick/physics.ts`: kick physics and results, with no UI code (tested in `tests/`)
-- `src/kick/render.ts`, `camera.ts`: canvas drawing
+- `src/kick/scene3d.ts`: the 3D scene (field, stadium, crowd, lights, posts, player rigs)
+- `src/kick/render.ts`, `camera.ts`: the classic 2D scene, the on-screen overlays and meters, and the cameras
 - `src/kick/figures.ts`: players, holder and the kicker's approach and swing
 - `src/audio/sound.ts`: synthesized stadium sound (no audio files)
 - `src/kick/KickScene.tsx`: the five-step kick and input

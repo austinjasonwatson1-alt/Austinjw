@@ -2410,3 +2410,12 @@ button:focus-visible {
 .report {
   margin-bottom: 14px;
 }
+
+/* 3D scene canvas sits under the 2D overlay */
+.scene-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}

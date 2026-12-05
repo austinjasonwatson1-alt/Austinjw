@@ -62,9 +62,18 @@ export interface SlowCam {
 }
 
 /** End-zone replay camera: from behind the posts, looking back at the ball. */
-export function buildReplayCamera(w: number, h: number, setup: KickSetup, ball: Vec3, crossX: number): Camera {
+export function buildReplayCamera(w: number, h: number, setup: KickSetup, ball: Vec3, crossX: number, angle = 0): Camera {
   const planeY = goalPlaneY(setup.distanceYd);
   const span = Math.min(w, h * 1.7);
+  if (angle === 1) {
+    // Sideline camera: the whole flight in profile
+    const side = crossX >= 0 ? -1 : 1;
+    return new Camera({ x: side * 135, y: planeY * 0.45, z: 22 }, { x: ball.x, y: ball.y * 0.75 + planeY * 0.15, z: Math.max(6, ball.z * 0.7) }, span * 0.8, w / 2, h * 0.5);
+  }
+  if (angle === 2) {
+    // Skycam: high behind the ball, riding along with it
+    return new Camera({ x: ball.x * 0.5, y: ball.y - 75, z: 48 + ball.z * 0.35 }, { x: crossX * 0.5, y: Math.min(planeY, ball.y + 60), z: Math.max(4, ball.z * 0.55) }, span * 0.85, w / 2, h * 0.5);
+  }
   const pos = { x: crossX * 0.35, y: planeY + 34, z: 9 };
   const target = { x: ball.x * 0.7 + crossX * 0.3, y: Math.min(ball.y, planeY - 8), z: Math.max(8, ball.z * 0.8) };
   return new Camera(pos, target, span * 0.95, w / 2, h * 0.5);
@@ -191,7 +200,6 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   const planeY = goalPlaneY(setup.distanceYd);
   const goalLine = planeY - CONFIG.field.endZoneDepthFt;
   const half = CONFIG.field.halfWidthFt;
-  const x0 = kickSpotX(setup.level, setup.hash);
   // Field drawing starts behind the kicker whatever the camera (the replay camera sits behind the posts).
   const camY = Math.min(cam.pos.y, -24);
 
@@ -378,25 +386,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   const los = CONFIG.field.snapDepthYd * 3;
   if (!v.kickoff) fillPoly(ctx, quad(cam, -half, half, los - 0.35, los + 0.35, 0.02), 'rgba(60,140,255,0.85)');
   else if (v.kickoff.onside) fillPoly(ctx, quad(cam, -half, half, 30 - 0.4, 30 + 0.4, 0.02), 'rgba(255,223,107,0.9)');
-  const aimPoint = v.kickoff ? { x: v.aimX, y: v.kickoff.targetY, z: 0.6 } : { x: v.aimX, y: planeY, z: 14 };
 
-  // Aim guide on the ground
-  if (v.phase === 'aim' || v.phase === 'power' || v.phase === 'accuracy') {
-    const pa = cam.project({ x: x0, y: 2, z: 0.05 });
-    const pb = cam.project({ x: aimPoint.x, y: aimPoint.y, z: 0.05 });
-    if (pa && pb) {
-      ctx.save();
-      ctx.setLineDash([10, 10]);
-      ctx.lineDashOffset = -v.time * 30;
-      ctx.strokeStyle = rgba(v.accent, 0.55);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(pa.sx, pa.sy);
-      ctx.lineTo(pb.sx, pb.sy);
-      ctx.stroke();
-      ctx.restore();
-    }
-  }
+  drawAimGuide(ctx, cam, v);
 
   // Ball shadow
   if (!v.ballHeld) {
@@ -415,13 +406,38 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   type Drawable = { depth: number; draw: () => void };
   const items: Drawable[] = [];
 
+  for (const fig of sceneFigures(v)) {
+    const d = figureDepth(cam, fig);
+    if (d >= 1) items.push({ depth: d, draw: () => drawFigure(ctx, cam, fig) });
+  }
+
+  // Goalposts
+  const postDepth = cam.toCam({ x: 0, y: planeY, z: 10 }).y;
+  items.push({ depth: postDepth, draw: () => drawGoalposts(ctx, cam, v, planeY, level.uprightWidthFt / 2, level.uprightHeightFt) });
+
+  // Ball and tracer
+  const bc = cam.toCam(v.ball);
+  items.push({ depth: bc.y - 0.01, draw: () => drawBall(ctx, cam, v) });
+
+  items.sort((a, b) => b.depth - a.depth);
+  for (const it of items) it.draw();
+
+  drawReticle(ctx, cam, v);
+
+  drawPost(ctx, w, h, v);
+}
+
+export type SceneFigure = Figure & { id: string };
+
+/** Every player in the scene this frame, with poses. Shared by the 2D and 3D renderers. */
+export function sceneFigures(v: SceneView): SceneFigure[] {
+  const planeY = goalPlaneY(v.setup.distanceYd);
+  const x0 = kickSpotX(v.setup.level, v.setup.hash);
+  const los = CONFIG.field.snapDepthYd * 3;
   const dir = { x: -x0, y: planeY };
   const P = { team: v.teamKit, opponent: v.oppKit, kickerNumber: v.kickerNumber, kickerName: v.kickerName };
-  const addFig = (fig: Figure) => {
-    const d = figureDepth(cam, fig);
-    if (d < 1) return;
-    items.push({ depth: d, draw: () => drawFigure(ctx, cam, fig) });
-  };
+  const out: SceneFigure[] = [];
+  const addFig = (fig: Figure) => out.push({ ...fig, id: `f${out.length}` });
   const lineFrame = (u: number, vOff: number, facing: 1 | -1) => {
     const base = frame({ x: x0, y: 0, z: 0 }, dir);
     return frame(at(base, u, los + vOff, 0), { x: dir.x * facing, y: dir.y * facing });
@@ -499,19 +515,36 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
     name: P.kickerName.split(' ').slice(-1)[0],
     bulk: 0.92,
   });
+  return out;
+}
 
-  // Goalposts
-  const postDepth = cam.toCam({ x: 0, y: planeY, z: 10 }).y;
-  items.push({ depth: postDepth, draw: () => drawGoalposts(ctx, cam, v, planeY, level.uprightWidthFt / 2, level.uprightHeightFt) });
+function drawAimGuide(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
+  const aimPoint = aimPointOf(v);
+  const x0 = kickSpotX(v.setup.level, v.setup.hash);
+  if (v.phase === 'aim' || v.phase === 'power' || v.phase === 'accuracy') {
+    const pa = cam.project({ x: x0, y: 2, z: 0.05 });
+    const pb = cam.project({ x: aimPoint.x, y: aimPoint.y, z: 0.05 });
+    if (pa && pb) {
+      ctx.save();
+      ctx.setLineDash([10, 10]);
+      ctx.lineDashOffset = -v.time * 30;
+      ctx.strokeStyle = rgba(v.accent, 0.55);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pa.sx, pa.sy);
+      ctx.lineTo(pb.sx, pb.sy);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+}
 
-  // Ball and tracer
-  const bc = cam.toCam(v.ball);
-  items.push({ depth: bc.y - 0.01, draw: () => drawBall(ctx, cam, v) });
+function aimPointOf(v: SceneView): Vec3 {
+  return v.kickoff ? { x: v.aimX, y: v.kickoff.targetY, z: 0.6 } : { x: v.aimX, y: goalPlaneY(v.setup.distanceYd), z: 14 };
+}
 
-  items.sort((a, b) => b.depth - a.depth);
-  for (const it of items) it.draw();
-
-  // Aim reticle
+function drawReticle(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
+  const aimPoint = aimPointOf(v);
   if (v.phase === 'aim' || v.phase === 'power' || v.phase === 'accuracy') {
     const p = cam.project(aimPoint);
     if (p) {
@@ -542,7 +575,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
       ctx.restore();
     }
   }
+}
 
+function drawPost(ctx: CanvasRenderingContext2D, w: number, h: number, v: SceneView) {
+  const day = v.venue.time === 'day' && !v.venue.dome;
   drawWeather(ctx, w, h, v);
   if (v.celebrateT !== null) drawConfetti(ctx, w, h, v);
 
@@ -566,6 +602,16 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
     ctx.fillRect(0, 0, w, bar);
     ctx.fillRect(0, h - bar, w, bar);
   }
+}
+
+/** Everything drawn on top of the 3D scene: fireworks, aim guide, tracer, reticle, weather, confetti, vignette. */
+export function drawOverlay(ctx: CanvasRenderingContext2D, cam: Camera, w: number, h: number, v: SceneView) {
+  ctx.clearRect(0, 0, w, h);
+  if (v.celebrateT !== null) drawFireworks(ctx, w, h, v);
+  if (!v.replay) drawAimGuide(ctx, cam, v);
+  drawTracer(ctx, cam, v);
+  if (!v.replay) drawReticle(ctx, cam, v);
+  drawPost(ctx, w, h, v);
 }
 
 const DROPS = (() => {
@@ -796,8 +842,7 @@ function drawFlag(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView, top:
   ctx.stroke();
 }
 
-function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
-  // Tracer
+function drawTracer(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
   if (v.tracer.length > 1) {
     const pts = v.tracer.map((p) => cam.project(p)).filter((p): p is ScreenPt => p !== null);
     ctx.save();
@@ -814,6 +859,10 @@ function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
     }
     ctx.restore();
   }
+}
+
+function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
+  drawTracer(ctx, cam, v);
   const p = cam.project(v.ball);
   if (!p) return;
   const s = cam.scale(p.depth);
@@ -982,4 +1031,12 @@ function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
   ctx.strokeStyle = 'rgba(255,255,255,0.12)';
   ctx.lineWidth = 1;
   ctx.stroke();
+}
+
+/** High establishing shot that sweeps down to the kicker at the start of a game kick (3D only). */
+export function buildSkyCamera(w: number, h: number, setup: KickSetup): Camera {
+  const planeY = goalPlaneY(setup.distanceYd);
+  const x0 = kickSpotX(setup.level, setup.hash);
+  const span = Math.min(w, h * 1.7);
+  return new Camera({ x: x0 * 0.4 + 70, y: -150, z: 120 }, { x: 0, y: planeY * 0.55, z: 0 }, span * 0.8, w / 2, h * 0.46);
 }

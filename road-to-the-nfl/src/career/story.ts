@@ -271,13 +271,14 @@ export type Difficulty = 'easy' | 'normal' | 'hard';
 export interface Settings {
   difficulty: Difficulty;
   tutorialDone: boolean;
+  graphics: '3d' | 'classic';
 }
 
 export function readSettings(): Settings {
   try {
-    return { difficulty: 'normal', tutorialDone: false, ...(JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Partial<Settings>) };
+    return { difficulty: 'normal', tutorialDone: false, graphics: '3d', ...(JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Partial<Settings>) };
   } catch {
-    return { difficulty: 'normal', tutorialDone: false };
+    return { difficulty: 'normal', tutorialDone: false, graphics: '3d' };
   }
 }
 

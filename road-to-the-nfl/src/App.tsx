@@ -251,6 +251,23 @@ function Settings() {
           ))}
         </div>
       </div>
+      <div className="settings-row" style={{ marginTop: 8 }}>
+        <span className="settings-l">Graphics</span>
+        <div className="seg">
+          {(['3d', 'classic'] as const).map((g) => (
+            <button
+              key={g}
+              className={st.graphics === g ? 'on' : ''}
+              onClick={() => {
+                writeSettings({ graphics: g });
+                setSt({ ...st, graphics: g });
+              }}
+            >
+              {g === '3d' ? '3D' : 'Classic 2D'}
+            </button>
+          ))}
+        </div>
+      </div>
       <button
         className="link import-link"
         onClick={() => {
