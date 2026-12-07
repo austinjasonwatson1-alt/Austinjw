@@ -268,6 +268,23 @@ function Settings() {
           ))}
         </div>
       </div>
+      <div className="settings-row" style={{ marginTop: 8 }}>
+        <span className="settings-l">Spoken commentary</span>
+        <div className="seg">
+          {([true, false] as const).map((v) => (
+            <button
+              key={String(v)}
+              className={st.voice === v ? 'on' : ''}
+              onClick={() => {
+                writeSettings({ voice: v });
+                setSt({ ...st, voice: v });
+              }}
+            >
+              {v ? 'On' : 'Off'}
+            </button>
+          ))}
+        </div>
+      </div>
       <button
         className="link import-link"
         onClick={() => {

@@ -4,7 +4,7 @@ import { CONFIG } from '../config';
 import { Camera, type ScreenPt } from './camera';
 import { goalPlaneY, kickSpotX, sweetSpotHalf, windVectorFtS, type KickSetup, type KickerRatings, type Vec3 } from './physics';
 import { Rng } from '../sim/rng';
-import { at, celebratePose, drawFigure, figureDepth, frame, holderPose, kickerPose, linemanPose, rusherPose, type Figure, type Kit } from './figures';
+import { at, celebratePose, drawFigure, figureDepth, frame, holderPose, kickerPose, mirrorFrame, mirrorPose, linemanPose, rusherPose, type Figure, type Kit } from './figures';
 
 export type Phase = 'aim' | 'power' | 'accuracy' | 'snap' | 'flight' | 'result';
 
@@ -33,6 +33,7 @@ export interface SceneView {
   teamKit: Kit;
   oppKit: Kit;
   kickerNumber: string;
+  leftFoot?: boolean;
   kickerName: string;
   pressure: number; // 0..1 effective (after Composure), shakes the meters
   celebrateT: number | null; // seconds into a big-moment celebration
@@ -500,7 +501,7 @@ export function sceneFigures(v: SceneView): SceneFigure[] {
       addFig({ pose: rusherPose(fr, 1, v.time, sgn + 5, rushK), kit: P.opponent, facing: 'toward', number: sgn < 0 ? '44' : '98', bulk: 1 });
     }
     addFig({
-      pose: v.celebrateT !== null && v.celebrateT > 0.4 ? celebratePose(frame(at(spot, 1.2, 0.6, 0), dir), 0.95, v.time, 3, 1) : holderPose(spot, v.time, v.sinceContact, made),
+      pose: v.celebrateT !== null && v.celebrateT > 0.4 ? celebratePose(frame(at(spot, 1.2, 0.6, 0), dir), 0.95, v.time, 3, 1) : v.leftFoot ? mirrorPose(holderPose(mirrorFrame(spot), v.time, v.sinceContact, made)) : holderPose(spot, v.time, v.sinceContact, made),
       kit: P.team,
       facing: 'away',
       number: '11',
@@ -508,7 +509,9 @@ export function sceneFigures(v: SceneView): SceneFigure[] {
     });
   }
   addFig({
-    pose: kickerPose(spot, v.time, v.sinceLock, made === null || v.kickoff ? null : { made }, v.sinceDecide),
+    pose: v.leftFoot
+      ? mirrorPose(kickerPose(mirrorFrame(spot), v.time, v.sinceLock, made === null || v.kickoff ? null : { made }, v.sinceDecide))
+      : kickerPose(spot, v.time, v.sinceLock, made === null || v.kickoff ? null : { made }, v.sinceDecide),
     kit: P.team,
     facing: 'away',
     number: P.kickerNumber,
@@ -1018,7 +1021,7 @@ export function drawMeters(ctx: CanvasRenderingContext2D, w: number, h: number, 
   ctx.fillText('ACCURACY', ax, ay - 14);
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(255,255,255,0.6)';
-  ctx.fillText(compact ? 'HOOK ◀   ▶ SLICE' : 'HOOK ◀            ▶ SLICE', ax + aw, ay - 14);
+  ctx.fillText(v.leftFoot ? (compact ? 'SLICE ◀   ▶ HOOK' : 'SLICE ◀            ▶ HOOK') : compact ? 'HOOK ◀   ▶ SLICE' : 'HOOK ◀            ▶ SLICE', ax + aw, ay - 14);
   ctx.restore();
   ctx.restore();
 }

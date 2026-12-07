@@ -533,3 +533,12 @@ export function celebratePose(fr: Frame, bulk: number, t: number, seed: number, 
     width: bulk,
   });
 }
+
+/** A left-footed player: build the pose in a mirrored frame, then swap the left and right limbs. */
+export function mirrorFrame(fr: Frame): Frame {
+  return { origin: fr.origin, f: fr.f, r: { x: -fr.r.x, y: -fr.r.y } };
+}
+
+export function mirrorPose(p: Pose): Pose {
+  return { ...p, lSh: p.rSh, rSh: p.lSh, lHip: p.rHip, rHip: p.lHip, lKnee: p.rKnee, rKnee: p.lKnee, lFoot: p.rFoot, rFoot: p.lFoot, lHand: p.rHand, rHand: p.lHand };
+}

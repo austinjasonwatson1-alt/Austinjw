@@ -80,6 +80,17 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
 - **Transfer portal:** in any college offseason before your senior year, enter the portal for offers based on your
   overall and last season. Withdraw and your coach will have signed a new kicker to battle in camp.
 - **Schedule tab:** results, league or conference standings, the playoff race and the bracket.
+- **Visible progress:** every made field goal shows the skill points it paid, and a bar after each game (and on the
+  Home tab) shows how close the next point is. One number, `career.points.earnMult`, sets the overall earn rate.
+- **Business (NFL):** your salary lands in the bank after each season. Spend it on a kicking coach (faster skill
+  points), a sports psychologist (shorter slumps) or a personal trainer (slower aging). Big seasons bring endorsement
+  offers, some with a catch (miss offseason camp, or annoy your coach). When your contract is up you choose between a
+  loyal discount, a market deal, a one-year bet on yourself, a contender that pays less or a rebuilding team that pays
+  more.
+- **Spoken commentary:** the browser reads the booth captions aloud in two voices (uses the voices installed on your
+  device; turn it off on the start screen, and the mute button silences it too).
+- **Left-footed kickers** swing from the other side with the holder flipped. **Wind control** tightens your wind
+  reading from a wide range to an exact number. **Coach trust** at a new team starts higher the better you are.
 - **Saving:** three slots in browser storage, saved after every game and decision. Older saves pick up new features.
 
 ## Layout

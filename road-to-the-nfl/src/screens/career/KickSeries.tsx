@@ -106,6 +106,7 @@ export function KickSeries({ title, intro, kicks, career, rival, verdict, onDone
       kicker={effectiveSkills(career, k.setup.weather)}
       kickerName={career.kicker.name}
       kickerNumber={career.kicker.number}
+      leftFoot={career.kicker.foot === 'L'}
       accent={accent}
       teamKit={kitFor(career.team, P.team)}
       pressure={k.pressure ?? 0}

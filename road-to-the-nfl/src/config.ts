@@ -70,6 +70,7 @@ export const CONFIG = {
     effectScale: 1.0, // global multiplier on how hard wind pushes the ball
     gustSigma: 0.08, // hidden kick-to-kick variation in actual wind speed (fraction)
     dirJitterDeg: 5, // hidden variation in wind direction
+    readSpread: [0.4, 0.04], // how wide your wind reading is at Wind control 40 and 99 (fraction of the true speed)
     swirl: { gustSigma: 0.3, dirJitterDeg: 40 }, // swirling stadiums: the read can lie
   },
 
@@ -194,6 +195,7 @@ export const CONFIG = {
 
     points: {
       // Points can be fractional; the game shows whole points.
+      earnMult: 1.3, // global rate on everything you earn
       levelMult: { hs: 1, college: 1, nfl: 0.65 }, // NFL seasons are long: each kick is worth less
       fgMade: 0.75,
       fg40: 0.5, // extra for 40-49
@@ -210,6 +212,9 @@ export const CONFIG = {
 
     trust: {
       start: { hs: 55, college: 45, nfl: 50 },
+      // Your overall moves your starting trust at a new team: points of trust per point above the level's typical kicker
+      startPerOvr: 0.8,
+      typicalOvr: { hs: 46, college: 63, nfl: 78 },
       makeBase: 3,
       makePerYdOver40: 0.4,
       missBase: -6,
@@ -356,6 +361,24 @@ export const CONFIG = {
     onside: { powerBand: [0.36, 0.5], base: 0.08, bandBonus: 0.17, strikeBonus: 0.13, auto: 0.1, lostStartYd: 52 },
     trust: { recovered: 7, pinned: 2, outOfBounds: -3 },
     points: { recovered: 2, pinned: 0.5 },
+  },
+
+  business: {
+    // Staff are paid per NFL season, in $M
+    coach: [
+      { name: 'Kicking coach', cost: 0.25, bonus: 0.15 },
+      { name: 'Veteran kicking coach', cost: 0.6, bonus: 0.3 },
+      { name: 'Legendary kicking guru', cost: 1.2, bonus: 0.5 },
+    ],
+    psych: { cost: 0.35, slumpDecayMult: 2, slumpStartMult: 0.7 }, // sports psychologist
+    trainer: { cost: 0.5, agingSave: 1 }, // personal trainer: slows the leg's decline
+    dealBase: 0.1,
+    dealPerFame: 0.12,
+    dealTrustHit: 6,
+    // Contract shapes when your team wants you back: years and salary multiplier
+    resign: { loyal: { years: 4, pay: 0.85, trust: 8 }, market: { years: 3, pay: 1 }, bet: { years: 1, pay: 1.3 } },
+    contender: { base: 60, pay: 0.8 },
+    rebuilding: { base: 42, pay: 1.25 },
   },
 
   story: {

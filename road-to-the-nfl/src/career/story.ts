@@ -81,7 +81,7 @@ export interface Slump {
 }
 
 export function startSlump(c: Career, reason: string) {
-  const level = Math.min(1, (c.slump?.level ?? 0) + CONFIG.story.slump.start);
+  const level = Math.min(1, (c.slump?.level ?? 0) + CONFIG.story.slump.start * (c.staff?.psych ? CONFIG.business.psych.slumpStartMult : 1));
   c.slump = { level, reason };
 }
 
@@ -92,7 +92,7 @@ export function easeSlump(c: Career, clutchMade: boolean): 'ended' | 'eased' | n
     c.slump = null;
     return 'ended';
   }
-  const level = c.slump.level - CONFIG.story.slump.decayPerGame;
+  const level = c.slump.level - CONFIG.story.slump.decayPerGame * (c.staff?.psych ? CONFIG.business.psych.slumpDecayMult : 1);
   c.slump = level <= 0.05 ? null : { ...c.slump, level };
   return c.slump ? 'eased' : 'ended';
 }
@@ -272,13 +272,14 @@ export interface Settings {
   difficulty: Difficulty;
   tutorialDone: boolean;
   graphics: '3d' | 'classic';
+  voice: boolean; // spoken commentary
 }
 
 export function readSettings(): Settings {
   try {
-    return { difficulty: 'normal', tutorialDone: false, graphics: '3d', ...(JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Partial<Settings>) };
+    return { difficulty: 'normal', tutorialDone: false, graphics: '3d', voice: true, ...(JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Partial<Settings>) };
   } catch {
-    return { difficulty: 'normal', tutorialDone: false, graphics: '3d' };
+    return { difficulty: 'normal', tutorialDone: false, graphics: '3d', voice: true };
   }
 }
 

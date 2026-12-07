@@ -3,6 +3,7 @@ import { CONFIG } from '../config';
 import { Rng } from '../sim/rng';
 import { blendCameras, type Camera } from './camera';
 import { Scene3D } from './scene3d';
+import { voice } from '../audio/voice';
 import { sound } from '../audio/sound';
 import type { Kit } from './figures';
 import { describeWind, goalPlaneY, kickoffGoalLineYd, powerSpeedFrac, rate, resolveKick, resolveKickoff, type KickoffType, type Trajectory, type KickResult, type KickSetup, type KickerRatings, type Vec3 } from './physics';
@@ -23,6 +24,10 @@ interface Props {
   accent: string;
   kickerName: string;
   kickerNumber?: string;
+  /** Left-footed kicker: the swing and the holder are mirrored. */
+  leftFoot?: boolean;
+  /** Skill points a make is worth here (shown on the call). */
+  pointsOnMake?: number;
   teamKit?: Kit;
   oppKit?: Kit;
   session?: SessionLine;
@@ -178,8 +183,8 @@ export function callText(r: KickResult): { big: string; good: boolean } {
   }
 }
 
-function detailText(r: KickResult, setup: KickSetup): string {
-  const strike = r.inSweetSpot ? 'Pure contact' : r.strikeMiss < 0 ? 'Hooked it left' : 'Sliced it right';
+function detailText(r: KickResult, setup: KickSetup, lefty: boolean): string {
+  const strike = r.inSweetSpot ? 'Pure contact' : r.strikeMiss < 0 ? (lefty ? 'Sliced it left' : 'Hooked it left') : lefty ? 'Hooked it right' : 'Sliced it right';
   const leg = `Had the leg from ${Math.round(r.carryYd)}`;
   switch (r.outcome) {
     case 'WIDE_LEFT':
@@ -243,6 +248,17 @@ export function KickScene(props: Props) {
     practice: mode === 'practice',
     ...props.booth,
   };
+  // Your wind reading: a range that tightens as Wind control goes up. The truth is inside it, not always in the middle.
+  const windRead = (() => {
+    const mph = setup.windMph;
+    const [wide, tight] = CONFIG.wind.readSpread;
+    const k = Math.max(0, Math.min(1, (kicker.windControl - 40) / 59));
+    const spread = mph * (wide + (tight - wide) * k);
+    const off = (new Rng(seed * 17 + 3).next() - 0.5) * 1.6 * spread;
+    const lo = Math.max(0, Math.round(mph + off - spread));
+    const hi = Math.round(mph + off + spread);
+    return hi - lo < 2 ? `${Math.round(mph)}` : `${lo}–${hi}`;
+  })();
   const [icing, setIcing] = useState(!!props.iced);
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -321,6 +337,12 @@ export function KickScene(props: Props) {
       sound.chant(null);
     };
   }, [ui.phase, eff]);
+
+  // The booth, out loud.
+  useEffect(() => {
+    if (caption) voice.say(caption.who, caption.text);
+  }, [caption?.text]);
+  useEffect(() => () => voice.stop(), []);
 
   // Booth captions follow the kick.
   useEffect(() => {
@@ -698,6 +720,7 @@ export function KickScene(props: Props) {
         teamKit: cb.current.teamKit,
         oppKit: cb.current.oppKit,
         kickerNumber: cb.current.kickerNumber,
+        leftFoot: !!props.leftFoot,
         kickerName: kickerName,
         pressure: cb.current.eff,
         celebrateT: s.celebrateAt === null ? null : t - s.celebrateAt,
@@ -846,7 +869,7 @@ export function KickScene(props: Props) {
         </div>
         <div className="wind-txt">
           <div className="wind-mph">
-            {Math.round(setup.windMph)}
+            {windRead}
             <small> MPH</small>
           </div>
           <div className="wind-desc">
@@ -867,7 +890,7 @@ export function KickScene(props: Props) {
             <div className="lt-title">{props.cardTitle ?? `${setup.distanceYd}-yard field goal`}</div>
             <div className="lt-row">
               <span>{ko ? `From your own ${CONFIG.kickoff.spotYd[setup.level]}` : HASH_LABEL[setup.hash]}</span>
-              <span>Wind {Math.round(setup.windMph)} mph · {describeWind(setup.windMph, setup.windToDeg)}</span>
+              <span>Wind {windRead} mph · {describeWind(setup.windMph, setup.windToDeg)}</span>
               <span>{props.weatherLabel ?? CONFIG.weather[setup.weather ?? 'clear'].label}</span>
             </div>
           </div>
@@ -967,7 +990,8 @@ export function KickScene(props: Props) {
         <div className={`call ${call.good ? 'good' : 'miss'} ${call.clutch ? 'clutch' : ''}`} key={seed}>
           <div className="call-big">{call.big}</div>
           {recordCall && <div className="call-record">{recordCall}</div>}
-          <div className="call-sub">{koInfo ? koInfo.sub : detailText(ui.result, setup)}</div>
+          <div className="call-sub">{koInfo ? koInfo.sub : detailText(ui.result, setup, !!props.leftFoot)}</div>
+          {call.good && !koInfo && props.pointsOnMake ? <div className="call-pts">+{props.pointsOnMake.toFixed(1)} skill points</div> : null}
           {ui.phase === 'result' && mode === 'game' && (
             <div className="actions">
               <button onClick={() => onAgain()}>

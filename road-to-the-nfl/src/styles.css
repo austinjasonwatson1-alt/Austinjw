@@ -2419,3 +2419,69 @@ button:focus-visible {
   height: 100%;
   display: block;
 }
+
+/* Skill point progress, staff, endorsements */
+.ptbar {
+  margin: 6px 0 10px;
+}
+.ptbar-track {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.ptbar-old,
+.ptbar-new {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+.ptbar-old {
+  background: rgba(255, 255, 255, 0.35);
+}
+.ptbar-new {
+  background: var(--accent, #f5c542);
+  transition: width 0.9s ease-out;
+}
+.ptbar-l {
+  margin-top: 4px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.call-pts {
+  margin-top: 6px;
+  font-family: 'Oswald', sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffe08a;
+}
+.staff-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.staff-row.have .staff-name::after {
+  content: ' · on your staff';
+  color: var(--accent, #f5c542);
+  font-weight: 400;
+}
+.staff-name {
+  font-weight: 600;
+}
+.staff-act {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.staff-cost {
+  font-size: 12px;
+  opacity: 0.7;
+}

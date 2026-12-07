@@ -3,6 +3,7 @@ import type { KickerRatings } from '../kick/physics';
 import type { RecordBook } from './records';
 import type { Standings } from './standings';
 import type { League } from './league';
+import type { Deal, Staff } from './business';
 import type { Counters, Nemesis, Slump, TraitId } from './story';
 
 export type Stage = 'hs' | 'college' | 'draft' | 'nfl' | 'retired';
@@ -15,6 +16,7 @@ export interface Team {
   primary: string;
   secondary: string;
   strength: number; // 0..100 team quality this season
+  base?: number; // a contender or a rebuilding team: the average this team's strength is rolled around
   tier?: 'major' | 'mid' | 'small';
   conference?: string;
 }
@@ -168,6 +170,10 @@ export interface Career {
   transfers?: number;
   league?: League | null;
   tally?: Tally;
+  money?: number; // $M banked (NFL)
+  staff?: Staff;
+  deals?: Deal[];
+  staffFresh?: string[]; // hired this offseason: already paid for the coming season
   traits?: TraitId[];
   counters?: Counters;
   slump?: Slump | null;

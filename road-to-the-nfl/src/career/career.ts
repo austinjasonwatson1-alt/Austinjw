@@ -5,6 +5,7 @@ import { Rng } from '../sim/rng';
 import { COLLEGES, FIRST, HS_COLORS, LAST, MASCOTS, NFL_TEAMS, TOWNS } from './data';
 import { GameSim, type GameSetup } from './gamesim';
 import { advanceLeague, buildLeague, seasonAwards, syncMyTeam } from './league';
+import { earnMult, endOfSeasonBusiness, payStaff } from './business';
 import { makeRecordBook, updateRecords, type RecordBook, type RecordScope } from './records';
 import { advanceStandings, buildStandings, mySeed, sorted } from './standings';
 import { advanceNemesis, blankCounters, easeSlump, effectiveSkills, pressFor, startSlump, trackKicks, type PressConf } from './story';
@@ -84,6 +85,12 @@ function weatherFor(rng: Rng, frac: number, level: string): Conditions {
   const tempF = Math.round(rng.range(lo, hi) - (late && weather === 'clear' ? 12 : 0));
   const windMph = Math.round(Math.max(0, Math.pow(rng.next(), 1.5) * 22 + (weather === 'clear' ? 0 : 3)));
   return { weather, tempF, windMph, windToDeg: rng.pick([0, 45, 90, 135, 180, 225, 270, 315]) };
+}
+
+/** Coach trust at a new team: the level's baseline, moved by how good you are for that level. */
+export function startingTrust(c: Career, lvl: 'hs' | 'college' | 'nfl'): number {
+  const T = C().trust;
+  return Math.round(Math.max(25, Math.min(80, T.start[lvl] + (overall(c.skills) - T.typicalOvr[lvl]) * T.startPerOvr)));
 }
 
 export function seasonLabel(c: Career): string {
@@ -206,7 +213,7 @@ function startSeason(c: Career) {
   const lvl = stageLevel(c.stage);
   c.level = lvl;
   if (c.team) {
-    const base = lvl === 'hs' ? 50 : lvl === 'college' ? (c.team.tier === 'major' ? 68 : c.team.tier === 'mid' ? 54 : 42) : 50;
+    const base = lvl === 'hs' ? 50 : lvl === 'college' ? (c.team.tier === 'major' ? 68 : c.team.tier === 'mid' ? 54 : 42) : c.team.base ?? 50;
     c.team.strength = teamStrength(rng, base + C().seasons.teamEdge[lvl], lvl === 'nfl' ? 10 : 8);
   }
   c.schedule = c.role === 'unsigned' ? [] : makeSchedule(c, rng);
@@ -313,7 +320,7 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
       if (/out of bounds/.test(k.text)) ty.kickoffOob++;
     }
   }
-  pts *= P.levelMult[stageLevel(c.stage)];
+  pts *= P.levelMult[stageLevel(c.stage)] * earnMult(c);
   c.points += pts;
   if (c.season) {
     c.season.pts = (c.season.pts ?? 0) + pts;
@@ -535,9 +542,10 @@ export function afterReview(c0: Career): Career {
   // Aging: Power slips late in a career.
   if (c.age >= C().agingStartAge) {
     const rng = rngFor(c, 'age');
-    const loss = rng.int(C().agingPowerLoss[0], C().agingPowerLoss[1]);
+    const save = c.staff?.trainer ? CONFIG.business.trainer.agingSave : 0;
+    const loss = Math.max(0, rng.int(C().agingPowerLoss[0], C().agingPowerLoss[1]) - save);
     c.skills.power = clampSkill(c.skills.power - loss);
-    news(c, `Age ${c.age}: Power slips by ${loss}.`);
+    news(c, `Age ${c.age}: Power slips by ${loss}.${save ? ' Your trainer is slowing it down.' : ''}`);
     if (c.age >= C().agingTouchAge) {
       const a = rng.int(C().agingTouchLoss[0], C().agingTouchLoss[1]);
       const k = rng.int(C().agingTouchLoss[0], C().agingTouchLoss[1]);
@@ -546,6 +554,7 @@ export function afterReview(c0: Career): Career {
       if (a + k > 0) news(c, `The touch fades a little: Accuracy -${a}, Consistency -${k}.`);
     }
   }
+  for (const n of endOfSeasonBusiness(c, rngFor(c, 'biz'))) news(c, n);
   if (c.stage === 'nfl' && c.contract) c.contract.years -= 1;
   c.pending = { kind: 'offseason', campDone: false };
   return c;
@@ -575,6 +584,8 @@ export function finishOffseason(c0: Career): Career {
   }
   if (c.stage === 'nfl') {
     if (c.age >= C().retireAge) return retire(c, 'Retires at the end of a long career.');
+    const paid = payStaff(c);
+    if (paid) news(c, paid);
     if (c.role === 'unsigned') {
       if (c.unsignedWeeks >= 17 * C().nfl.seasonsUnsignedToRetire + 10) return retire(c, 'No team calls. The career ends.');
       const offers = freeAgentOffers(c, rng);
@@ -593,12 +604,19 @@ export function finishOffseason(c0: Career): Career {
       const last = c.history[c.history.length - 1];
       const pct = last && last.fga ? last.fgm / last.fga : 0;
       if (pct >= 0.8 && c.age < 40) {
-        const contract = { years: rng.int(C().nfl.contractYears.resign[0], C().nfl.contractYears.resign[1]), salary: +(1.2 + Math.max(0, overall(c.skills) - 70) * C().nfl.veteranSalaryPerOvr * 3).toFixed(2) };
+        const market = +(1.2 + Math.max(0, overall(c.skills) - 70) * C().nfl.veteranSalaryPerOvr * 3).toFixed(2);
+        const R = CONFIG.business.resign;
+        const shape = (id: string, title: string, years: number, mult: number, note: string): Offer => {
+          const contract = { years, salary: +(market * mult).toFixed(2) };
+          return { id, kind: 'freeAgent', team: c.team!, title, note, rivalOvr: null, contract };
+        };
         c.pending = {
           kind: 'offers',
-          title: 'Contract offers',
+          title: 'Contract talks',
           offers: [
-            { id: 'resign', kind: 'freeAgent', team: c.team!, title: `Re-sign with the ${c.team!.name}`, note: `${contract.years} years, $${contract.salary.toFixed(2)}M a year. The job is yours.`, rivalOvr: null, contract },
+            shape('resign-loyal', `Stay loyal to the ${c.team!.name}`, R.loyal.years, R.loyal.pay, `A hometown discount. The coach notices: trust +${R.loyal.trust}.`),
+            shape('resign-market', `Market deal with the ${c.team!.name}`, R.market.years, R.market.pay, 'Fair money, solid security.'),
+            shape('resign-bet', 'Bet on yourself', R.bet.years, R.bet.pay, 'Top dollar for one season, then you are back at the table.'),
             ...freeAgentOffers(c, rng),
           ],
         };
@@ -666,7 +684,7 @@ export function resolveCamp(c0: Career, mine: boolean[], rivals: boolean[]): Car
   const lvl = stageLevel(c.stage);
   if (win) {
     c.role = 'starter';
-    c.trust = Math.max(c.trust, C().trust.start[lvl]);
+    c.trust = Math.max(c.trust, startingTrust(c, lvl));
     news(c, `${c.kicker.name} wins the kicking job (${m}-${r} in camp).`);
     c.rival = null;
   } else {
@@ -837,7 +855,7 @@ export function choosePortal(c0: Career, offer: Offer | null): Career {
   const from = c.team!.name;
   c.team = { ...offer.team };
   c.transfers = (c.transfers ?? 0) + 1;
-  c.trust = C().trust.start.college;
+  c.trust = startingTrust(c, 'college');
   c.records = makeRecordBook('program', offer.team.name, offer.team.tier, rng, () => genName(rng));
   c.collegeBooks = collegeBooksFor(c, offer.team, rng);
   news(c, `${c.kicker.name} transfers from ${from} to ${offer.team.name}.`);
@@ -877,15 +895,21 @@ function freeAgentOffers(c: Career, rng: Rng): Offer[] {
   const ovr = overall(c.skills) - Math.max(0, c.age - 36) * 2; // teams shy away from old legs
   const n = ovr >= 80 ? 2 : ovr >= 72 ? (rng.next() < 0.6 ? 1 : 0) : rng.next() < 0.25 ? 1 : 0;
   const teams = [...NFL_TEAMS].filter((t) => t.name !== c.team?.name).sort(() => rng.next() - 0.5).slice(0, n);
-  return teams.map((t, i) => ({
-    id: `fa${i}`,
-    kind: 'freeAgent' as const,
-    team: { ...t, strength: 50 },
-    title: t.name,
-    note: 'One-year deal. Win the camp battle.',
-    rivalOvr: Math.round(72 + rng.next() * 8),
-    contract: { years: 1, salary: +(1 + Math.max(0, ovr - 70) * C().nfl.veteranSalaryPerOvr).toFixed(2) },
-  }));
+  return teams.map((t, i) => {
+    // A contender pays less; a rebuilding team pays more.
+    const kind = i % 2 === 0 ? CONFIG.business.contender : CONFIG.business.rebuilding;
+    const contender = kind === CONFIG.business.contender;
+    const salary = +((1 + Math.max(0, ovr - 70) * C().nfl.veteranSalaryPerOvr) * kind.pay).toFixed(2);
+    return {
+      id: `fa${i}`,
+      kind: 'freeAgent' as const,
+      team: { ...t, strength: kind.base, base: kind.base },
+      title: t.name,
+      note: `${contender ? 'A contender chasing a title, so the money is lighter.' : 'A rebuilding team paying extra to get you.'} One-year deal. Win the camp battle.`,
+      rivalOvr: Math.round(72 + rng.next() * 8),
+      contract: { years: 1, salary },
+    };
+  });
 }
 
 export function chooseOffer(c0: Career, offer: Offer): Career {
@@ -901,7 +925,7 @@ export function chooseOffer(c0: Career, offer: Offer): Career {
     c.seasonNo = 1;
     news(c, `${c.kicker.name} signs with the ${offer.team.name}.`);
   } else news(c, `${c.kicker.name} signs with the ${offer.team.name}.`);
-  const resign = offer.id === 'resign';
+  const resign = offer.id.startsWith('resign');
   const scope: RecordScope = c.stage === 'college' ? 'program' : 'nfl';
   if (fromHs || (scope === 'nfl' && c.records?.scope !== 'nfl')) c.records = makeRecordBook(scope, offer.team.name, offer.team.tier, rng, () => genName(rng));
   if (fromHs) c.collegeBooks = collegeBooksFor(c, offer.team, rng);
@@ -909,7 +933,8 @@ export function chooseOffer(c0: Career, offer: Offer): Career {
   c.level = stageLevel(c.stage);
   c.contract = offer.contract ?? null;
   c.lastTen = resign ? c.lastTen : [];
-  if (!resign) c.trust = C().trust.start[c.level];
+  if (!resign) c.trust = startingTrust(c, c.level);
+  else if (offer.id === 'resign-loyal') c.trust = Math.min(100, c.trust + CONFIG.business.resign.loyal.trust);
   const nm = advanceNemesis(c, rng);
   if (nm) news(c, nm);
   const nemesisHere = c.nemesis?.team === offer.team.name;
@@ -1020,7 +1045,7 @@ export function spendPoint(c0: Career, key: SkillKey): Career {
 /** Weekly drill: points go into the chosen skill. */
 export function applyDrill(c0: Career, key: SkillKey, makes: boolean[]): Career {
   const c = clone(c0);
-  let bank = makes.filter(Boolean).length * C().points.drillPerMake + (c.drillBank ?? 0);
+  let bank = makes.filter(Boolean).length * C().points.drillPerMake * earnMult(c) + (c.drillBank ?? 0);
   const start = c.skills[key];
   while (bank >= levelCost(c.skills[key]) && c.skills[key] < 99) {
     bank -= levelCost(c.skills[key]);
@@ -1036,7 +1061,7 @@ export function applyDrill(c0: Career, key: SkillKey, makes: boolean[]): Career 
 export function applyOffseasonCamp(c0: Career, makes: boolean[]): Career {
   const c = clone(c0);
   const m = makes.filter(Boolean).length;
-  const pts = Math.round((C().points.campBase + m * C().points.campPerMake) * (c.stage === 'nfl' ? 0.7 : 1));
+  const pts = Math.round((C().points.campBase + m * C().points.campPerMake) * (c.stage === 'nfl' ? 0.7 : 1) * earnMult(c));
   c.points += pts;
   if (c.pending?.kind === 'offseason') c.pending = { kind: 'offseason', campDone: true };
   news(c, `Offseason camp: ${m}/${makes.length}. +${pts} skill points.`);

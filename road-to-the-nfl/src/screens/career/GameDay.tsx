@@ -4,6 +4,8 @@ import { CONFIG } from '../../config';
 import { gameSetup, recordGame, type GameSummary } from '../../career/career';
 import { GameSim, type AskMoment, type KickMoment, type KickoffMoment, type TickerLine } from '../../career/gamesim';
 import { applyPress, effectiveSkills, hasTrait } from '../../career/story';
+import { earnMult } from '../../career/business';
+import { kickPoints } from '../../career/progression';
 import { accentFor, kitFor, oppKitFor } from '../../career/look';
 import type { Career, SchedGame } from '../../career/types';
 import { KickScene } from '../../kick/KickScene';
@@ -113,6 +115,7 @@ export function GameDay({ career, game, onFinish }: Props) {
         venue={{ time: game.time ?? 'night', dome: !!game.dome, snowField: game.weather === 'snow' }}
         kickerName={career.kicker.name}
         kickerNumber={career.kicker.number}
+        leftFoot={career.kicker.foot === 'L'}
         accent={accent}
         teamKit={kitFor(team, CONFIG.practice.team)}
         oppKit={oppKitFor(game.opp)}
@@ -174,10 +177,12 @@ export function GameDay({ career, game, onFinish }: Props) {
         }}
         kickerName={career.kicker.name}
         kickerNumber={career.kicker.number}
+        leftFoot={career.kicker.foot === 'L'}
         accent={accent}
         teamKit={kitFor(team, CONFIG.practice.team)}
         oppKit={oppKitFor(game.opp)}
         pressure={moment.pressure}
+        pointsOnMake={kickPoints({ d: moment.distance, made: true, xp: moment.xp, pressure: moment.pressure, gw: false, q: 1, clock: '', by: 'me' }) * CONFIG.career.points.levelMult[career.level] * earnMult(career)}
         iced={moment.iced ? `${game.opp.name} call timeout to ice ${career.kicker.name.split(' ')[0]}.` : null}
         clutch={moment.tag === 'GAME-WINNER' ? 'winner' : moment.tag === 'TO TIE' ? 'tie' : moment.tag === 'GO-AHEAD' ? 'lead' : null}
         recordLong={moment.xp ? null : longTargets(career)}
@@ -430,6 +435,7 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
             <h2>Earned</h2>
             <div className="big-num">+{Math.floor(summary.pointsEarned * 10) / 10}</div>
             <p className="note">skill points · {Math.floor(after.points)} to spend</p>
+            <PointBar points={after.points} from={after.points - summary.pointsEarned} />
             <h2>Coach trust</h2>
             <TrustMeter value={summary.trustAfter} before={summary.trustBefore} />
             {summary.notes.length > 0 && (
@@ -482,6 +488,21 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Progress toward the next whole skill point. */
+export function PointBar({ points, from }: { points: number; from?: number }) {
+  const frac = points - Math.floor(points);
+  const start = from !== undefined && Math.floor(from) === Math.floor(points) ? Math.max(0, from - Math.floor(from)) : 0;
+  return (
+    <div className="ptbar" title="Progress toward your next skill point">
+      <div className="ptbar-track">
+        <div className="ptbar-old" style={{ width: `${start * 100}%` }} />
+        <div className="ptbar-new" style={{ left: `${start * 100}%`, width: `${Math.max(0, frac - start) * 100}%` }} />
+      </div>
+      <div className="ptbar-l">{Math.round(frac * 100)}% of the way to the next point</div>
     </div>
   );
 }
