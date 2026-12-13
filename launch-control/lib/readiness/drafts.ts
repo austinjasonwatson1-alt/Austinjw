@@ -44,7 +44,9 @@ export function docsOutline(launch: Launch, snap: Pick<TrackerSnapshot, 'issues'
   return [
     `## Source pack: ${launch.name} (${launch.milestone}, Tier ${launch.tier})`,
     `Launches ${fmtDate(launch.launchDate)}, ${daysBetween(snap.asOf, launch.launchDate)} days from today. PM: ${launch.pm ?? 'unassigned'}.`,
-    docsGate ? `Docs time limit: ready by ${fmtDate(docsGate.readyBy)}.` : 'No docs gate for this tier.',
+    docsGate
+      ? `Docs time limit: ${docsGate.gate.limitDays} days per ticket${docsGate.overLimit ? ` (over: ${docsGate.overIssues.map((i) => i.id).join(', ')})` : ''}.`
+      : 'No docs gate for this tier.',
     '## What is shipping',
     `- ${launch.summary ?? launch.name}`,
     ...(launch.audience ? [`- For: ${launch.audience}`] : []),

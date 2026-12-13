@@ -1,14 +1,16 @@
 'use client';
 
 import { fmtDate } from '@/lib/dates';
-import { daysSinceUpdate, docsNotice, isOverdue, STALE_DAYS, STATUS_LABEL, type LaunchInfo, type RiskAlert } from '@/lib/readiness';
+import { daysSinceUpdate, docsNotice, isOverdue, openDays, STALE_DAYS, STATUS_LABEL, type LaunchInfo, type RiskAlert } from '@/lib/readiness';
 import type { Issue } from '@/lib/tracker/types';
 import { cx } from './cx';
 import ReviewList, { type Outcome } from './ReviewList';
 
 const PILL: Partial<Record<Issue['status'], string>> = { done: 'sD', blocked: 'sX' };
 
-function IssueRow({ i, asOf, onCycle }: { i: Issue; asOf: string; onCycle?: (id: string) => void }) {
+function IssueRow({ i, asOf, onCycle, limitDays }: { i: Issue; asOf: string; onCycle?: (id: string) => void; limitDays?: number }) {
+  const age = openDays(i, asOf);
+  const over = limitDays != null && i.status !== 'done' && age > limitDays;
   const upd = daysSinceUpdate(i, asOf);
   return (
     <li>
@@ -32,6 +34,14 @@ function IssueRow({ i, asOf, onCycle }: { i: Issue; asOf: string; onCycle?: (id:
             <span className={cx('bad')}>Overdue, was due {fmtDate(i.due)}</span>
           ) : (
             `Due ${fmtDate(i.due)}`
+          )}
+          {over && (
+            <>
+              {' · '}
+              <span className={cx('amberText')}>
+                Open {age} days, over the {limitDays}-day limit
+              </span>
+            </>
           )}
           {i.status !== 'done' && upd >= STALE_DAYS && (
             <>
@@ -182,8 +192,8 @@ export default function GatesPanel({
                 <b>Owner</b> {g.gate.owner}
               </span>
               <span className={g.overLimit ? cx('amberText') : undefined}>
-                <b>Time limit</b> ready {g.gate.limitDays} days before launch ({fmtDate(g.readyBy)})
-                {g.overLimit && ' · over time limit'}
+                <b>Time limit</b> {g.gate.limitDays} days per ticket
+                {g.overLimit && ` · over: ${g.overIssues.map((i) => i.id).join(', ')}`}
               </span>
               <span>
                 <b>How to complete</b> {g.gate.sop}
@@ -192,7 +202,7 @@ export default function GatesPanel({
             {g.issues.length ? (
               <ul>
                 {g.issues.map((i) => (
-                  <IssueRow key={i.id} i={i} asOf={asOf} onCycle={onCycle} />
+                  <IssueRow key={i.id} i={i} asOf={asOf} onCycle={onCycle} limitDays={g.gate.limitDays} />
                 ))}
               </ul>
             ) : (

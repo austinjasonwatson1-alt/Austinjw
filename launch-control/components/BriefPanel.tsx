@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { BriefCheck } from '@/lib/agent/verify';
+import { PAST_LAUNCH_CALLS, pastAgreement } from '@/lib/agent/pastAgreement';
 import { execUpdate } from '@/lib/brief/parse';
 import BriefText from './BriefText';
 import DecisionBar, { type DecisionProps } from './DecisionBar';
@@ -23,9 +24,47 @@ export interface Brief {
   checkedAgainst?: string;
 }
 
+/** Agreement with the rules across past launches. Fictional sample, labelled as such. */
+function PastAgreement() {
+  const a = pastAgreement();
+  return (
+    <details className={cx('past')}>
+      <summary>
+        Agreement with rules across past launches: {a.matched} of {a.total} ({a.pct}%) <small>· sample data</small>
+      </summary>
+      <div className={cx('tablewrap')}>
+        <table className={cx('tbl', 'tblFit')}>
+          <thead>
+            <tr>
+              <th>Past launch (sample)</th>
+              <th>Rules</th>
+              <th>AI brief</th>
+              <th>Match</th>
+            </tr>
+          </thead>
+          <tbody>
+            {PAST_LAUNCH_CALLS.map((r) => (
+              <tr key={r.name} className={r.rules === r.ai ? undefined : cx('mismatch')}>
+                <td>
+                  {r.name}
+                  {r.note && <small style={{ display: 'block' }}>{r.note}</small>}
+                </td>
+                <td>{r.rules}</td>
+                <td>{r.ai}</td>
+                <td>{r.rules === r.ai ? '✓' : '✗'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
+  );
+}
+
 function Checks({ check, against }: { check: BriefCheck; against: string }) {
   const n = check.cited.length;
   return (
+    <>
     <p className={cx('checks')}>
       {check.unknown.length ? (
         <span className={cx('bad')}>
@@ -48,6 +87,8 @@ function Checks({ check, against }: { check: BriefCheck; against: string }) {
         </span>
       )}
     </p>
+    <PastAgreement />
+    </>
   );
 }
 

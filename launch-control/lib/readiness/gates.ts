@@ -7,7 +7,7 @@ export interface GateDef {
   tiers: Tier[];
   /** The role accountable for the gate (sample org roles, not people). */
   owner: string;
-  /** Time limit: the gate must be ready this many days before launch. */
+  /** Time limit: the most days a ticket for this gate may stay open. */
   limitDays: number;
   /** One-line "how to complete" (the SOP). */
   sop: string;
@@ -15,16 +15,16 @@ export interface GateDef {
 
 /** Readiness gates scaled by tier: Tier 1 → 10, Tier 2 → 7, Tier 3 → 3. */
 export const GATES: GateDef[] = [
-  { key: 'prd', name: 'PRD and scope signed off', tiers: [1, 2], owner: 'Product manager', limitDays: 21, sop: 'Scope, success metrics and non-goals written in the PRD and signed off by the product lead.' },
-  { key: 'eng', name: 'Engineering complete', tiers: [1, 2, 3], owner: 'Engineering lead', limitDays: 7, sop: 'All launch tickets merged and deployed behind the flag, with no open P1 bugs.' },
-  { key: 'qa', name: 'QA and performance sign-off', tiers: [1, 2, 3], owner: 'QA lead', limitDays: 5, sop: 'Regression and load runs pass at target volume; sign-off posted on the ticket.' },
+  { key: 'prd', name: 'PRD and scope signed off', tiers: [1, 2], owner: 'Product manager', limitDays: 14, sop: 'Scope, success metrics and non-goals written in the PRD and signed off by the product lead.' },
+  { key: 'eng', name: 'Engineering complete', tiers: [1, 2, 3], owner: 'Engineering lead', limitDays: 21, sop: 'All launch tickets merged and deployed behind the flag, with no open P1 bugs.' },
+  { key: 'qa', name: 'QA and performance sign-off', tiers: [1, 2, 3], owner: 'QA lead', limitDays: 10, sop: 'Regression and load runs pass at target volume; sign-off posted on the ticket.' },
   { key: 'flag', name: 'Feature flag and rollout plan', tiers: [1, 2], owner: 'Product manager', limitDays: 7, sop: 'Rollout stages, cohorts and rollback steps written and reviewed with engineering.' },
-  { key: 'sec', name: 'Security and legal review', tiers: [1], owner: 'Security lead', limitDays: 21, sop: 'Security and legal review complete, with every finding closed or accepted in writing.' },
+  { key: 'sec', name: 'Security and legal review', tiers: [1], owner: 'Security lead', limitDays: 14, sop: 'Security and legal review complete, with every finding closed or accepted in writing.' },
   { key: 'docs', name: 'Docs and release notes', tiers: [1, 2, 3], owner: 'Docs lead', limitDays: 10, sop: 'Docs outline from the source pack, user docs and release notes reviewed by the PM.' },
-  { key: 'enable', name: 'Sales and SE enablement', tiers: [1], owner: 'Enablement lead', limitDays: 7, sop: 'Talk track, demo environment and FAQ shared with sales and solutions engineers.' },
-  { key: 'support', name: 'Support runbook and training', tiers: [1, 2], owner: 'Support lead', limitDays: 7, sop: 'Runbook, macros and escalation path published; Servicing team briefed.' },
+  { key: 'enable', name: 'Sales and SE enablement', tiers: [1], owner: 'Enablement lead', limitDays: 10, sop: 'Talk track, demo environment and FAQ shared with sales and solutions engineers.' },
+  { key: 'support', name: 'Support runbook and training', tiers: [1, 2], owner: 'Support lead', limitDays: 10, sop: 'Runbook, macros and escalation path published; Servicing team briefed.' },
   { key: 'price', name: 'Pricing and packaging', tiers: [1], owner: 'Product marketing', limitDays: 14, sop: 'SKU, price and packaging approved and set up in billing.' },
-  { key: 'comms', name: 'Customer comms', tiers: [1, 2], owner: 'Product marketing', limitDays: 3, sop: 'Customer announcement and in-app message approved and scheduled.' },
+  { key: 'comms', name: 'Customer comms', tiers: [1, 2], owner: 'Product marketing', limitDays: 14, sop: 'Customer announcement and in-app message approved and scheduled.' },
 ];
 
 export const gateName = (key: GateKey | null): string | undefined => GATES.find((g) => g.key === key)?.name;
@@ -60,9 +60,9 @@ export interface GateInfo {
   done: number;
   state: GateState;
   why: string;
-  /** The gate's time limit as a date: launch date minus its limitDays. */
-  readyBy: string;
-  /** Not ready and the time limit has passed. Shown as a flag; it doesn't change the gate's state. */
+  /** Open tickets that have been open longer than the gate's time limit. */
+  overIssues: Issue[];
+  /** At least one open ticket is past the time limit. A flag only: it doesn't change the gate's state. */
   overLimit: boolean;
 }
 
@@ -78,6 +78,9 @@ export interface LaunchInfo {
 }
 
 export const goNoGoDate = (launch: Launch): string => addDays(launch.launchDate, -GO_NO_GO_LEAD_DAYS);
+
+/** Days a ticket has been open (0 if the open date is unknown). */
+export const openDays = (i: Issue, asOf: string): number => (i.createdAt ? daysBetween(i.createdAt, asOf) : 0);
 
 export const isOverdue = (i: Issue, asOf: string): boolean => i.status !== 'done' && i.due != null && i.due < asOf;
 
@@ -99,8 +102,8 @@ export function gateInfo(launch: Launch, gate: GateDef, issues: Issue[], asOf: s
   else if (open.some((i) => isOverdue(i, asOf))) [state, why] = ['risk', 'Overdue'];
   else if (open.some((i) => i.due != null && i.due > cutoff)) [state, why] = ['risk', 'Due after go/no-go'];
   else [state, why] = ['prog', `${open.length} open`];
-  const readyBy = addDays(launch.launchDate, -gate.limitDays);
-  return { gate, issues: its, done, state, why, readyBy, overLimit: state !== 'ready' && asOf > readyBy };
+  const overIssues = open.filter((i) => openDays(i, asOf) > gate.limitDays);
+  return { gate, issues: its, done, state, why, overIssues, overLimit: overIssues.length > 0 };
 }
 
 export function launchInfo(launch: Launch, issues: Issue[], asOf: string): LaunchInfo {

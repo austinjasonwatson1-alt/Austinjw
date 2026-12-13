@@ -859,6 +859,26 @@ export default function LaunchControl() {
           <b>4</b> Track delivery, and show leadership the numbers
         </p>
         <DeliveryKpis kpis={kpis} />
+        <div className={cx('wrap')}>
+          <div className={cx('panel')} style={{ marginTop: 24 }}>
+            <h2>Asked of engineering</h2>
+            <small>What this process needs from engineers, and what it doesn&apos;t</small>
+            <div className={cx('engAsk')}>
+              <div>
+                <b>Two required fields</b>
+                <span>Every ticket needs only a tier and a docs impact (yes or no). Everything else is read from the tracker.</span>
+              </div>
+              <div>
+                <b>No new meetings</b>
+                <span>Readiness is scored from the tickets engineers already update. The go/no-go review stays the only meeting.</span>
+              </div>
+              <div>
+                <b>A digest, not pings</b>
+                <span>Status goes out in one digest. Engineers aren&apos;t chased one ping at a time; only a ticket owner gets a risk alert.</span>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
       </>

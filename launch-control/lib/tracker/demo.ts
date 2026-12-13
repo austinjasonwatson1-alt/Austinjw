@@ -94,6 +94,8 @@ export function demoSnapshot(asOf: string): TrackerSnapshot {
     status: STATUS[s],
     due: due == null ? null : addDays(asOf, due),
     updatedAt: addDays(asOf, -upd),
+    // Sample data: each ticket was opened 3 days before its last update.
+    createdAt: addDays(asOf, -(upd + 3)),
   }));
   return { source: 'demo', asOf, launches, issues, teamLeads: { ...DEMO_TEAM_LEADS } };
 }

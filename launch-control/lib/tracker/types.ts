@@ -39,6 +39,8 @@ export interface Issue {
   due: string | null;
   /** ISO calendar date of the last update */
   updatedAt: string;
+  /** ISO calendar date the ticket was opened; used for gate time limits. */
+  createdAt?: string;
   url?: string;
 }
 

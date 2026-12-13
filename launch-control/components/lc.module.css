@@ -263,3 +263,24 @@
 @media(max-width:600px){.gw .overTag{display:none}.sop{margin-left:0}}
 .tblFit{min-width:440px;font-size:13px}
 .tblFit td,.tblFit th{padding:8px 10px}
+/* Automation levels */
+.autoGroup{border-top:1px solid var(--edge);padding:12px 0 4px;margin-top:10px}
+.autoGroup h3{margin:0 0 4px}
+.autoGroup ul{margin:6px 0 0;padding-left:18px}
+.autoGroup li{font-size:14px;line-height:1.5;margin:4px 0}
+.autoRule{font-size:13px;color:var(--mut)}
+.lvl.lv-read,.lvl.lv-draft,.lvl.lv-acts{padding:2px 10px;font-size:13px}
+.lv-read{background:var(--sky)}.lv-draft{background:var(--amber)}.lv-acts{background:#ff9fb8}
+/* Agent check: past launches */
+.past{margin-top:6px;font-size:13px}
+.past summary{cursor:pointer;color:var(--sky)}
+.past summary small{color:var(--mut)}
+.past table{min-width:420px}
+.past .tablewrap{margin-top:8px}
+.mismatch td{background:rgba(255,92,138,.08)}
+/* Asked of engineering */
+.engAsk{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px}
+.engAsk div{border:1px solid var(--edge);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.engAsk b{display:block;font-size:15px;margin-bottom:2px}
+.engAsk span{font-size:13px;color:var(--mut);line-height:1.45}
+@media(max-width:700px){.engAsk{grid-template-columns:minmax(0,1fr)}}

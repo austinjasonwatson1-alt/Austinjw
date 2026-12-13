@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { demoSnapshot } from '../tracker/demo';
 import { shippedFeatures } from '../tracker/shipped';
-import { AUTONOMY_ACTIONS } from './autonomy';
+import { AUTOMATION_LEVELS } from './autonomy';
+import { pastAgreement } from '../agent/pastAgreement';
 import { catchUpTemplate, docsNotice, docsOutline, headsUpDraft } from './drafts';
 import { launchInfo } from './gates';
 
@@ -10,12 +11,19 @@ const snap = demoSnapshot(AS_OF);
 const L = (id: string) => snap.launches.find((l) => l.id === id)!;
 
 describe('gate time limits', () => {
-  it('flags only gates that are not ready after their time limit, without changing gate state', () => {
-    const over = snap.launches.flatMap((l) => launchInfo(l, snap.issues, AS_OF).gates.filter((g) => g.overLimit).map((g) => `${l.id}:${g.gate.key}`));
-    expect(over).toEqual(['L1:sec', 'L3:docs']);
-    const sec = launchInfo(L('L1'), snap.issues, AS_OF).gates.find((g) => g.gate.key === 'sec')!;
-    expect([sec.state, sec.readyBy, sec.gate.owner]).toEqual(['risk', '2026-11-19', 'Security lead']);
-    expect(launchInfo(L('L1'), snap.issues, AS_OF).risk).toBe(3); // unchanged by the new flag
+  it('flags gates with an open ticket past the limit, without changing gate state', () => {
+    const over = snap.launches.flatMap((l) =>
+      launchInfo(l, snap.issues, AS_OF).gates.filter((g) => g.overLimit).map((g) => `${l.id}:${g.gate.key}:${g.overIssues.map((i) => i.id).join('+')}`),
+    );
+    expect(over).toEqual(['L1:docs:LCH-139', 'L3:docs:LCH-312', 'L5:qa:LCH-503', 'L5:docs:LCH-505']);
+    const docs = launchInfo(L('L1'), snap.issues, AS_OF).gates.find((g) => g.gate.key === 'docs')!;
+    expect([docs.state, docs.gate.limitDays, docs.gate.owner]).toEqual(['prog', 10, 'Docs lead']);
+    expect(launchInfo(L('L1'), snap.issues, AS_OF).risk).toBe(3); // unchanged by the flag
+  });
+  it('ignores done tickets and tickets with no open date', () => {
+    const issues = snap.issues.map((i) => (i.id === 'LCH-139' ? { ...i, status: 'done' as const } : i.id === 'LCH-312' ? { ...i, createdAt: undefined } : i));
+    const over = (id: string, g: string) => launchInfo(L(id), issues, AS_OF).gates.find((x) => x.gate.key === g)!.overLimit;
+    expect([over('L1', 'docs'), over('L3', 'docs')]).toEqual([false, false]);
   });
 });
 
@@ -35,7 +43,7 @@ describe('trigger drafts', () => {
   it('docs source pack lists what ships, linked tickets and open questions', () => {
     const t = docsOutline(L('L1'), snap);
     expect(t).toContain('## Source pack: L1 Triage Agent');
-    expect(t).toContain('Docs time limit: ready by Nov 30.');
+    expect(t).toContain('Docs time limit: 10 days per ticket (over: LCH-139).');
     expect(t).toContain('- LCH-114 Runbook executor for auto-remediation (Engineering complete, In review)');
     expect(t).toContain('Security and legal review is at risk (overdue)');
     expect(t).toContain('LCH-121 has no owner');
@@ -55,8 +63,12 @@ describe('docs notice', () => {
   });
 });
 
-describe('autonomy levels', () => {
-  it('uses no fully autonomous action', () => {
-    expect(AUTONOMY_ACTIONS.every((a) => a.level <= 3)).toBe(true);
+describe('automation levels and past agreement', () => {
+  it('has three levels; only auto-fix acts on its own', () => {
+    expect(AUTOMATION_LEVELS.map((g) => g.name)).toEqual(['Read-only', 'Drafts for approval', 'Acts on its own']);
+    expect(AUTOMATION_LEVELS[2].items.map((i) => i.name)).toEqual(['Auto-fix: assign owners and due dates']);
+  });
+  it('past-launch sample: 9 of 10 matched', () => {
+    expect(pastAgreement()).toEqual({ matched: 9, total: 10, pct: 90 });
   });
 });

@@ -61,6 +61,7 @@ export function parseSnapshot(raw: unknown): TrackerSnapshot | null {
       status: oneOf(i.status, STATUSES)!,
       due: date(i.due, true),
       updatedAt: date(String(i.updatedAt ?? '').slice(0, 10))!,
+      ...(i.createdAt == null ? {} : { createdAt: date(String(i.createdAt).slice(0, 10))! }),
     }));
     const leads: TrackerSnapshot['teamLeads'] = {};
     const rl = (r.teamLeads ?? {}) as Record<string, unknown>;

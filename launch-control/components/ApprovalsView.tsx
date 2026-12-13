@@ -1,6 +1,6 @@
 'use client';
 
-import { AUTONOMY_ACTIONS, AUTONOMY_LEVELS } from '@/lib/readiness';
+import { AUTOMATION_LEVELS } from '@/lib/readiness';
 import { cx } from './cx';
 import DraftCard, { type Draft } from './DraftCard';
 import type { LogEntry } from './HygienePanel';
@@ -77,42 +77,23 @@ export default function ApprovalsView({
             </ul>
           </div>
           <div className={cx('panel')}>
-            <h2>AI autonomy levels</h2>
-            <small>How much each automated step may do alone, judged by who sees it and whether it can be undone</small>
-            <ol className={cx('levels')}>
-              {AUTONOMY_LEVELS.map((l) => (
-                <li key={l.level}>
-                  <span className={cx('lvl', `lvl${l.level}`)}>L{l.level}</span>
-                  <span>
-                    <strong>{l.name}.</strong> {l.rule}
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <div className={cx('tablewrap')}>
-              <table className={cx('tbl', 'tblFit')}>
-                <thead>
-                  <tr>
-                    <th>Action</th>
-                    <th>Level</th>
-                    <th>Who sees it</th>
-                    <th>If it&apos;s wrong</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {AUTONOMY_ACTIONS.map((a) => (
-                    <tr key={a.action}>
-                      <td>{a.action}</td>
-                      <td>
-                        <span className={cx('lvl', `lvl${a.level}`)}>L{a.level}</span>
-                      </td>
-                      <td>{a.audience}</td>
-                      <td>{a.reversible}</td>
-                    </tr>
+            <h2>Automation levels</h2>
+            <small>How much each automated step may do on its own, judged by who sees it and whether it can be undone</small>
+            {AUTOMATION_LEVELS.map((g) => (
+              <div key={g.level} className={cx('autoGroup')}>
+                <h3>
+                  <span className={cx('lvl', `lv-${g.level}`)}>{g.name}</span>
+                </h3>
+                <p className={cx('autoRule')}>{g.rule}</p>
+                <ul>
+                  {g.items.map((it) => (
+                    <li key={it.name}>
+                      <strong>{it.name}.</strong> {it.why}
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </ul>
+              </div>
+            ))}
           </div>
         </div>
       </section>

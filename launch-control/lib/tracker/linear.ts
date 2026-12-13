@@ -36,6 +36,7 @@ export interface RawIssue {
   description?: string | null;
   dueDate?: string | null;
   updatedAt: string;
+  createdAt?: string;
   assignee?: { name: string } | null;
   state: { name: string; type: string };
   project?: { id: string } | null;
@@ -65,7 +66,7 @@ const ISSUES_QUERY = /* GraphQL */ `
     issues(first: 100, after: $after, filter: { team: { key: { eq: $key } } }) {
       pageInfo { hasNextPage endCursor }
       nodes {
-        identifier title url description dueDate updatedAt
+        identifier title url description dueDate updatedAt createdAt
         assignee { name }
         state { name type }
         project { id }
@@ -131,6 +132,7 @@ export function mapLinear({ projects, labels: teamLabels, issues }: RawData, asO
       status,
       due: i.dueDate ? i.dueDate.slice(0, 10) : null,
       updatedAt: i.updatedAt.slice(0, 10),
+      ...(i.createdAt ? { createdAt: i.createdAt.slice(0, 10) } : {}),
       url: safeUrl(i.url),
     });
   }
