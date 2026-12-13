@@ -1,7 +1,7 @@
 'use client';
 
 import { addDays, fmtDate } from '@/lib/dates';
-import { STATE_LABEL, type BoardSummary } from '@/lib/readiness';
+import { docsNotice, STATE_LABEL, type BoardSummary } from '@/lib/readiness';
 import { cx } from './cx';
 
 /** Days shown on the calendar axis. Launches further out are pinned to the right edge. */
@@ -66,6 +66,15 @@ export default function Calendar({
               <span className={cx('dt')}>
                 {fmtDate(L.launchDate)}
                 <small className={cx(x.state)}>{STATE_LABEL[x.state]}</small>
+                {(() => {
+                  const n = docsNotice(L, asOf);
+                  return (
+                    <small className={n.amber ? cx('amberText') : cx('dnote')} title={n.label}>
+                      {n.amber && '⚑ '}
+                      {n.label.replace('Docs notice: ', 'Docs: ').replace(' before launch', ' notice')}
+                    </small>
+                  );
+                })()}
               </span>
             </button>
           );

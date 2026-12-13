@@ -19,6 +19,12 @@ export interface Launch {
   pm: string | null;
   /** One plain line on what is launching, for readers new to the product. */
   summary?: string;
+  /** Who it affects, in Servicing's words (for heads-ups). */
+  audience?: string;
+  /** Launch flagged as in early access. */
+  earlyAccess?: boolean;
+  /** When the docs team got the source pack (ISO date); unset means not yet. */
+  docsNoticeOn?: string;
 }
 
 export interface Issue {

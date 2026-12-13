@@ -100,6 +100,30 @@ async function main() {
     return 'NO-GO preview with readiness numbers';
   });
 
+  await step('triggers: In review drafts a docs outline and heads-up (nothing sent)', async () => {
+    await p.click('button:has-text("Reset sample data")');
+    await p.waitForTimeout(400);
+    await p.locator('details:has-text("QA and performance") button[aria-label^="LCH-127"]').click();
+    const note = await p.textContent('[class*=trigNote]');
+    const badge = await p.textContent('[class*=tabCount]');
+    await p.click('nav button:has-text("Approvals")');
+    const cards = await p.locator('[class*=draftLabel]').count();
+    await p.click('nav button:has-text("Readiness board")');
+    await p.click('button:has-text("Reset sample data")');
+    await p.waitForTimeout(400);
+    expect(/Drafted a docs source pack/.test(note ?? '') && badge === '2' && cards === 2, `note "${note}", badge ${badge}, cards ${cards}`);
+    return '2 drafts waiting for approval';
+  });
+
+  await step('catch-up tab: shipped table and calendar', async () => {
+    await p.click('nav button:has-text("Catch-up")');
+    const missed = await p.locator('[class*=noBadge]').count();
+    const weeks = await p.locator('[class*=week] h3').count();
+    await p.click('nav button:has-text("Readiness board")');
+    expect(missed === 3 && weeks > 0, `missed ${missed}, weeks ${weeks}`);
+    return `${missed} shipped without a heads-up, ${weeks} weeks on the calendar`;
+  });
+
   await step('copy exec update', async () => {
     await p.click('button:has-text("Copy exec update")');
     await p.waitForSelector('button:has-text("Copied"), button:has-text("Copy blocked")', { timeout: 3000 });

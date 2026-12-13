@@ -1,7 +1,7 @@
 'use client';
 
 import { fmtDate } from '@/lib/dates';
-import { daysSinceUpdate, isOverdue, STALE_DAYS, STATUS_LABEL, type LaunchInfo, type RiskAlert } from '@/lib/readiness';
+import { daysSinceUpdate, docsNotice, isOverdue, STALE_DAYS, STATUS_LABEL, type LaunchInfo, type RiskAlert } from '@/lib/readiness';
 import type { Issue } from '@/lib/tracker/types';
 import { cx } from './cx';
 import ReviewList, { type Outcome } from './ReviewList';
@@ -97,6 +97,8 @@ export default function GatesPanel({
   asOf,
   onCycle,
   alerts,
+  onEarlyAccess,
+  triggerNote,
 }: {
   info: LaunchInfo;
   asOf: string;
@@ -104,8 +106,13 @@ export default function GatesPanel({
   onCycle?: (id: string) => void;
   /** Shown when the launch has at-risk gates. */
   alerts?: AlertProps;
+  /** Marks the launch as in early access, which triggers the docs and Servicing drafts. */
+  onEarlyAccess?: () => void;
+  /** One line after a trigger fired, e.g. "Drafted docs outline + heads-up". */
+  triggerNote?: string;
 }) {
   const L = info.launch;
+  const notice = docsNotice(L, asOf);
   return (
     <div className={cx('panel')}>
       <div className={cx('lhead')}>
@@ -117,6 +124,21 @@ export default function GatesPanel({
           <small>
             Tier {L.tier} · launches {fmtDate(L.launchDate)} · go/no-go {fmtDate(info.goNoGo)} · PM {L.pm ?? 'unassigned'}
           </small>
+          <p className={cx('noticeRow')}>
+            <span className={cx('noticeTag', notice.amber && 'amber')}>
+              {notice.amber && '⚑ '}
+              {notice.label}
+            </span>
+            {L.earlyAccess ? (
+              <span className={cx('eaTag')}>Early access</span>
+            ) : (
+              onEarlyAccess && (
+                <button type="button" className={cx('refresh')} onClick={onEarlyAccess}>
+                  Mark early access
+                </button>
+              )
+            )}
+          </p>
         </div>
         <small>
           {info.n} gates: {info.ready} ready · {info.n - info.ready - info.risk} in progress · {info.risk} at risk
@@ -130,6 +152,11 @@ export default function GatesPanel({
           ? 'Try it: click a status on any ticket to change it, and watch the gates, the calendar and the brief update.'
           : 'Live from Linear. To change a ticket, click its ID to open it in Linear, then press Refresh.'}
       </p>
+      {triggerNote && (
+        <p className={cx('trigNote')} role="status">
+          {triggerNote}
+        </p>
+      )}
       {alerts && <RiskAlerts a={alerts} launchId={L.id} />}
       <div>
         {info.gates.map((g) => (
@@ -142,11 +169,26 @@ export default function GatesPanel({
             <summary>
               <span className={cx('dot')} />
               <span className={cx('gn')}>{g.gate.name}</span>
-              <span className={cx('gw')}>{g.why}</span>
+              <span className={cx('gw')}>
+                {g.overLimit && <span className={cx('overTag')}>Over time limit</span>}
+                {g.why}
+              </span>
               <span className={cx('gc')}>
                 {g.done}/{g.issues.length}
               </span>
             </summary>
+            <p className={cx('sop')}>
+              <span>
+                <b>Owner</b> {g.gate.owner}
+              </span>
+              <span className={g.overLimit ? cx('amberText') : undefined}>
+                <b>Time limit</b> ready {g.gate.limitDays} days before launch ({fmtDate(g.readyBy)})
+                {g.overLimit && ' · over time limit'}
+              </span>
+              <span>
+                <b>How to complete</b> {g.gate.sop}
+              </span>
+            </p>
             {g.issues.length ? (
               <ul>
                 {g.issues.map((i) => (

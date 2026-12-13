@@ -99,7 +99,7 @@ export default function HygienePanel({
       </div>
       <div className={cx('panel')}>
         <h2>Manual work removed</h2>
-        <small>Estimate: 45 min per readiness sweep done by hand, 3 min per ticket fixed or owner chased by hand</small>
+        <small>Estimate: 45 min per readiness sweep done by hand, 3 min per ticket fixed or owner chased, 15 to 30 min per approved draft</small>
         {log.length === 0 && waiting.minutes > 0 ? (
           <>
             <div className={cx('big', 'bigWaiting')}>{minutes(waiting.minutes)}</div>

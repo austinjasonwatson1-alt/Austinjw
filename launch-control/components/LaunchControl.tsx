@@ -11,6 +11,9 @@ import {
   hygieneChecks,
   MINUTES_PER_SWEEP,
   callToDecision,
+  catchUpTemplate,
+  docsOutline,
+  headsUpDraft,
   deliveryKpis,
   DECISION_LABEL,
   decisionUpdate,
@@ -25,13 +28,17 @@ import {
   type FixAction,
 } from '@/lib/readiness';
 import { demoSnapshot } from '@/lib/tracker/demo';
+import { shippedFeatures } from '@/lib/tracker/shipped';
 import type { SourceKind, TrackerSnapshot } from '@/lib/tracker/types';
 import BriefPanel, { type Brief } from './BriefPanel';
 import Calendar from './Calendar';
 import { cx } from './cx';
 import GatesPanel from './GatesPanel';
 import type { Recorded } from './DecisionBar';
+import ApprovalsView from './ApprovalsView';
+import CatchUpView from './CatchUpView';
 import DeliveryKpis from './DeliveryKpis';
+import { DRAFT_KIND_LABEL, type Draft, type DraftKind } from './DraftCard';
 import HygienePanel, { type LogEntry } from './HygienePanel';
 import PasscodeDialog from './PasscodeDialog';
 
@@ -42,6 +49,18 @@ const AGENT_RUNS_LABEL = '10 agent runs per hour';
 const CACHE_KEY = (id: string) => `lc-brief-${id}`;
 const SOURCE_KEY = 'lc-source';
 const PASS_KEY = 'lc-pass'; // sessionStorage: forgotten when the browser session ends
+type Tab = 'board' | 'catchup' | 'approvals';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'board', label: 'Readiness board' },
+  { id: 'catchup', label: 'Catch-up' },
+  { id: 'approvals', label: 'Approvals' },
+];
+const tabFromHash = (h: string): Tab => (h === '#catch-up' ? 'catchup' : h === '#approvals' ? 'approvals' : 'board');
+/** Minutes a person would spend writing each draft by hand (estimates, labelled as such in the UI). */
+const DRAFT_MINUTES: Record<DraftKind, number> = { docs: 30, heads: 15, catchup: 30 };
+/** Short ids (L1) read well in logs; Linear's project slugs don't, so use the name. */
+const shortName = (l: { id: string; name: string }) => (/^[A-Z]\d+$/.test(l.id) ? l.id : l.name);
+
 const minutes = (s: number) => `${Math.max(1, Math.ceil(s / 60))} min`;
 
 const savedSource = (): SourceKind => {
@@ -84,7 +103,18 @@ async function fetchSnapshot(source: SourceKind, signal: AbortSignal): Promise<T
 }
 
 export default function LaunchControl() {
-  const [snap, setSnap] = useState<TrackerSnapshot | null>(null);
+  const [rawSnap, setSnap] = useState<TrackerSnapshot | null>(null);
+  const [tab, setTab] = useState<Tab>('board');
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [triggers, setTriggers] = useState<LogEntry[]>([]);
+  /** Session-only launch changes from triggers: early access flag and when docs got the source pack. Keyed "source:id". */
+  const [launchOverrides, setLaunchOverrides] = useState<Record<string, { earlyAccess?: boolean; docsNoticeOn?: string }>>({});
+  const [triggerNotes, setTriggerNotes] = useState<Record<string, string>>({});
+  const snap = useMemo<TrackerSnapshot | null>(() => {
+    if (!rawSnap) return null;
+    const src = rawSnap.source;
+    return { ...rawSnap, launches: rawSnap.launches.map((l) => ({ ...l, ...launchOverrides[`${src}:${l.id}`] })) };
+  }, [rawSnap, launchOverrides]);
   const [source, setSource] = useState<SourceKind>('demo');
   const [loading, setLoading] = useState(false);
   const [sel, setSel] = useState<string | null>(null);
@@ -129,6 +159,20 @@ export default function LaunchControl() {
     load(src);
     return () => loadCtl.current?.abort();
   }, [load]);
+
+  // Tabs are routed by location.hash; no hash (or #board) is the Readiness board, the default.
+  useEffect(() => {
+    const sync = () => setTab(tabFromHash(window.location.hash));
+    sync();
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  const goTab = (t: Tab) => {
+    const url = t === 'board' ? window.location.pathname + window.location.search : `#${t === 'catchup' ? 'catch-up' : t}`;
+    window.history.pushState(null, '', url);
+    setTab(t);
+    window.scrollTo({ top: 0 });
+  };
 
   useEffect(() => {
     fetch('/api/brief', { signal: AbortSignal.timeout(TRACKER_TIMEOUT_MS) })
@@ -233,6 +277,7 @@ export default function LaunchControl() {
   }, [snap, sel, pristine, agentAvailable, samples]);
 
   const summary = useMemo(() => (snap ? boardSummary(snap) : null), [snap]);
+  const shipped = useMemo(() => (snap ? shippedFeatures(snap.asOf) : []), [snap?.asOf]);
   const kpis = useMemo(() => (snap ? deliveryKpis(snap) : []), [snap]);
   const checks = useMemo(() => (snap ? hygieneChecks(snap.issues, snap.asOf) : []), [snap]);
   const proposed = useMemo(() => (snap ? proposeFixes(snap) : { fixes: [], unlinked: 0 }), [snap]);
@@ -302,8 +347,58 @@ export default function LaunchControl() {
     setBrief(null);
   };
 
+  /**
+   * Automatic trigger: a ticket moved to In review, or a launch moved to early access. Drafts a docs source pack
+   * and a Servicing heads-up for that launch. Nothing is sent: both wait in Approvals.
+   */
+  const fireTrigger = (s: TrackerSnapshot, launchId: string, reason: string) => {
+    const launch = s.launches.find((l) => l.id === launchId);
+    if (!launch) return;
+    const key = `${s.source}:${launch.id}`;
+    const at = clock();
+    if (drafts.some((d) => d.launchId === key && d.status === 'pending' && d.kind !== 'catchup')) {
+      setTriggers((t) => [{ at, text: `${shortName(launch)} ${reason} → drafts already waiting for approval` }, ...t]);
+      setTriggerNotes((n) => ({ ...n, [key]: 'Drafts for this launch are already waiting in Approvals.' }));
+      return;
+    }
+    const stamp = Date.now();
+    const made: Draft[] = [
+      { id: `${key}:docs:${stamp}`, kind: 'docs', launchId: key, title: `${launch.name}: docs source pack`, text: docsOutline(launch, s), createdAt: at, status: 'pending', source: 'template' },
+      { id: `${key}:heads:${stamp}`, kind: 'heads', launchId: key, title: `${launch.name}: Servicing heads-up`, text: headsUpDraft(launch, s), createdAt: at, status: 'pending', source: 'template' },
+    ];
+    setDrafts((d) => [...made, ...d]);
+    setTriggers((t) => [{ at, text: `${shortName(launch)} ${reason} → drafted docs outline + heads-up` }, ...t]);
+    if (!launch.docsNoticeOn) setLaunchOverrides((o) => ({ ...o, [key]: { ...o[key], docsNoticeOn: s.asOf } }));
+    setTriggerNotes((n) => ({ ...n, [key]: 'Drafted a docs source pack and a Servicing heads-up. Both are waiting for approval in the Approvals tab.' }));
+  };
+
+  const markEarlyAccess = (launchId: string) => {
+    const key = `${snap.source}:${launchId}`;
+    setLaunchOverrides((o) => ({ ...o, [key]: { ...o[key], earlyAccess: true } }));
+    fireTrigger(snap, launchId, 'moved to early access');
+  };
+
+  const approveDraft = (id: string) => {
+    const d = drafts.find((x) => x.id === id);
+    if (!d) return;
+    setDrafts((all) => all.map((x) => (x.id === id ? { ...x, status: 'approved' } : x)));
+    // Catch-up notes logged their time when drafted; trigger drafts count once a PM approves them.
+    addLog([{ text: `Approved ${DRAFT_KIND_LABEL[d.kind].toLowerCase()}: ${d.title} (ready to share, not sent)`, minutes: d.kind === 'catchup' ? 0 : DRAFT_MINUTES[d.kind] }]);
+  };
+  const discardDraft = (id: string) => {
+    const d = drafts.find((x) => x.id === id);
+    if (!d) return;
+    setDrafts((all) => all.map((x) => (x.id === id ? { ...x, status: 'discarded' } : x)));
+    addLog([{ text: `Discarded ${DRAFT_KIND_LABEL[d.kind].toLowerCase()}: ${d.title}`, minutes: 0 }]);
+  };
+
   const cycleStatus = (id: string) => {
     setPristine(false);
+    const cur = snap.issues.find((i) => i.id === id);
+    if (cur && cur.launchId && NEXT_STATUS[cur.status] === 'in_review') {
+      const next = { ...snap, issues: snap.issues.map((i) => (i.id === id ? { ...i, status: NEXT_STATUS[i.status], updatedAt: snap.asOf } : i)) };
+      fireTrigger(next, cur.launchId, `ticket ${id} moved to In review`);
+    }
     setSnap((s) =>
       s && {
         ...s,
@@ -534,8 +629,48 @@ export default function LaunchControl() {
     }
   };
 
+  /** One catch-up note for Servicing: Claude when available (passcode-guarded), the template otherwise. Always a draft. */
+  const draftCatchUp = async () => {
+    const missed = shipped.filter((f) => !f.headsUpSent);
+    let text = '';
+    let source: Draft['source'] = 'template';
+    let note: string | undefined;
+    if (agentAvailable) {
+      try {
+        const res = await postGuarded('/api/catchup', { today: snap.asOf }, AbortSignal.timeout(45_000));
+        if (!res) note = 'Template draft: no passcode was entered, so Claude did not run.';
+        else {
+          const j = (await res.json().catch(() => ({}))) as { text?: string; error?: string };
+          if (res.ok && j.text) {
+            text = j.text;
+            source = 'ai';
+          } else note = `Claude didn't answer (${j.error ?? `HTTP ${res.status}`}), so this is the template.`;
+        }
+      } catch {
+        note = "Claude didn't answer (network), so this is the template.";
+      }
+    } else note = 'Claude is not available here, so this is the template.';
+    if (!text) text = catchUpTemplate(shipped, snap.asOf);
+    const d: Draft = {
+      id: `catchup:${Date.now()}`,
+      kind: 'catchup',
+      title: `Catch-up note: ${missed.length} feature${missed.length === 1 ? '' : 's'} Servicing wasn't told about`,
+      text,
+      createdAt: clock(),
+      status: 'pending',
+      source,
+      note,
+    };
+    setDrafts((all) => [d, ...all.map((x) => (x.kind === 'catchup' && x.status === 'pending' ? { ...x, status: 'discarded' as const } : x))]);
+    addLog([{ text: `Drafted catch-up note for Servicing (${missed.length} features, ${source === 'ai' ? 'Claude' : 'template'})`, minutes: DRAFT_MINUTES.catchup }]);
+  };
+
   const reset = () => {
     stopAgent();
+    setDrafts([]);
+    setTriggers([]);
+    setLaunchOverrides({});
+    setTriggerNotes({});
     setAlerted(new Set());
     setDecisions({});
     setPristine(true);
@@ -592,6 +727,38 @@ export default function LaunchControl() {
         </div>
       </header>
 
+      <nav className={cx('tabs')} aria-label="Views">
+        <div className={cx('tabsIn')}>
+          {TABS.map((t) => {
+            const n = t.id === 'approvals' ? drafts.filter((d) => d.status === 'pending').length : 0;
+            return (
+              <button key={t.id} type="button" className={cx('tab')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => goTab(t.id)}>
+                {t.label}
+                {n > 0 && <span className={cx('tabCount')}>{n}</span>}
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {tab === 'catchup' && (
+        <CatchUpView
+          asOf={snap.asOf}
+          shipped={shipped}
+          infos={summary.infos}
+          live={live}
+          latest={drafts.find((d) => d.kind === 'catchup' && d.status !== 'discarded')}
+          onDraft={draftCatchUp}
+          onSelectLaunch={(id) => {
+            select(id);
+            goTab('board');
+          }}
+        />
+      )}
+      {tab === 'approvals' && <ApprovalsView drafts={drafts} triggers={triggers} onApprove={approveDraft} onDiscard={discardDraft} />}
+
+      {tab === 'board' && (
+      <>
       <section className={cx('band')}>
         <div className={cx('wrap')}>
           {snap.notice && (
@@ -637,6 +804,8 @@ export default function LaunchControl() {
               info={info}
               asOf={snap.asOf}
               onCycle={live ? undefined : cycleStatus}
+              onEarlyAccess={() => markEarlyAccess(info.launch.id)}
+              triggerNote={triggerNotes[`${snap.source}:${info.launch.id}`]}
               alerts={
                 info.risk
                   ? (() => {
@@ -691,6 +860,9 @@ export default function LaunchControl() {
         </p>
         <DeliveryKpis kpis={kpis} />
       </section>
+
+      </>
+      )}
 
       <PasscodeDialog open={dlg != null} error={dlg?.error} onSubmit={(p) => closeDialog(p)} onCancel={() => closeDialog(null)} />
 

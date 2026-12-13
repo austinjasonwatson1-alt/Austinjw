@@ -47,6 +47,9 @@ export function parseSnapshot(raw: unknown): TrackerSnapshot | null {
       launchDate: date(l.launchDate)!,
       pm: str(l.pm, true),
       ...(l.summary == null ? {} : { summary: str(l.summary)! }),
+      ...(l.audience == null ? {} : { audience: str(l.audience)! }),
+      ...(l.earlyAccess === true ? { earlyAccess: true } : {}),
+      ...(l.docsNoticeOn == null ? {} : { docsNoticeOn: date(l.docsNoticeOn)! }),
     }));
     const issues: Issue[] = r.issues.map((i: Record<string, unknown>) => ({
       id: str(i.id)!,

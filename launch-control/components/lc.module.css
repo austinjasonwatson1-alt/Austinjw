@@ -202,3 +202,64 @@
 .go{box-shadow:0 6px 18px -8px rgba(143,211,255,.55)}
 .go:hover:not(:disabled){filter:brightness(1.06)}
 .row{transition:background .15s}
+
+/* Tabs (Readiness board · Catch-up · Approvals) */
+.tabs{border-bottom:1px solid var(--edge);padding:0 max(5vw,16px);background:rgba(8,30,52,.35)}
+.tabsIn{max-width:1240px;margin:0 auto;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:12px 12px 10px;min-height:44px;font-size:14px;white-space:nowrap;display:inline-flex;align-items:center;gap:8px}
+.tab:hover{color:var(--ink)}
+.tab[aria-current=page]{color:var(--ink);border-bottom-color:var(--sky);font-weight:600}
+.tabCount{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--pink);color:#0a2540;font-size:12px;font-weight:700}
+/* Tables that scroll inside their own box */
+.tablewrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--edge);border-radius:12px;margin-top:4px}
+.tbl{width:100%;border-collapse:collapse;font-size:14px;min-width:620px}
+.tbl th{text-align:left;font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);padding:10px 12px;border-bottom:1px solid var(--edge);white-space:nowrap}
+.tbl td{padding:10px 12px;border-top:1px solid var(--edge);vertical-align:top;line-height:1.45}
+.tbl tr:first-child td{border-top:0}
+.tbl td small{color:var(--mut)}
+.missRow td{background:rgba(255,92,138,.06)}
+.missRow td:first-child{box-shadow:inset 3px 0 0 var(--pink)}
+.noBadge{display:inline-block;background:var(--pink);color:#0a2540;font-weight:700;border-radius:999px;padding:2px 10px;font-size:13px}
+.yes{color:var(--sky)}
+/* Drafts */
+.draft{border:1px solid var(--edge);border-left:3px solid var(--amber);border-radius:12px;background:var(--bg);padding:12px 14px;margin-top:14px}
+.draftOk{border-left-color:var(--sky)}
+.draftHead{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.draftLabel{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#0a2540;background:var(--amber);border-radius:6px;padding:3px 8px}
+.draftLabel.ok{background:var(--sky)}
+.draftTitle{display:block;margin-top:8px;font-size:15px}
+.draftNote{display:block;color:var(--amber);margin-top:2px}
+.draftBody{margin-top:6px}
+.draftBody .btns{margin-bottom:0}
+.linkish{background:none;border:0;padding:6px 0;color:var(--sky);font-size:14px;text-decoration:underline}
+.approvedList{margin-top:16px;border-top:1px solid var(--edge);padding-top:10px}
+.approvedList summary{cursor:pointer;color:var(--mut);font-size:14px}
+/* Calendar by week */
+.week{border-top:1px solid var(--edge);padding:10px 0}
+.week h3{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:4px 0 6px}
+.week ul{list-style:none;margin:0;padding:0}
+.weekRow{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;background:none;border:0;border-radius:10px;padding:8px;text-align:left}
+.weekRow:hover{background:rgba(143,211,255,.06)}
+.weekRow small{display:block}
+.statePill{flex:none;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:600;color:#0a2540;background:var(--c)}
+.statePill.prog{background:rgba(255,255,255,.75)}
+/* Docs notice, time limits, early access, triggers */
+.amberText{color:var(--amber) !important}
+.dnote{display:block}
+.dt small.amberText{display:block}
+.noticeRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0 0}
+.noticeTag{font-size:13px;color:var(--mut);border:1px solid var(--edge);border-radius:999px;padding:3px 10px}
+.noticeTag.amber{color:#0a2540;background:var(--amber);border-color:var(--amber);font-weight:600}
+.eaTag{font-size:13px;color:var(--sky);border:1px solid var(--sky);border-radius:999px;padding:3px 10px}
+.trigNote{font-size:13px;color:#0a2540;background:var(--amber);border-radius:10px;padding:8px 12px;margin:0 0 14px}
+.overTag{display:inline-block;margin-right:8px;font-size:12px;font-weight:700;color:#0a2540;background:var(--amber);border-radius:6px;padding:1px 6px}
+.sop{display:flex;flex-direction:column;gap:2px;margin:0 0 10px 24px;padding:8px 10px;border-radius:8px;background:rgba(143,211,255,.05);font-size:13px;color:var(--mut);line-height:1.45}
+.sop b{color:var(--ink);font-weight:600;margin-right:4px}
+/* Autonomy levels */
+.levels{list-style:none;padding:0;margin:12px 0}
+.levels li{display:flex;gap:10px;align-items:flex-start;padding:6px 0;font-size:14px;line-height:1.45}
+.lvl{flex:none;display:inline-grid;place-items:center;min-width:30px;height:22px;border-radius:6px;font-size:12px;font-weight:700;color:#0a2540}
+.lvl1{background:var(--sky)}.lvl2{background:var(--amber)}.lvl3{background:#ff9fb8}.lvl4{background:rgba(255,255,255,.3);color:var(--ink)}
+@media(max-width:600px){.gw .overTag{display:none}.sop{margin-left:0}}
+.tblFit{min-width:440px;font-size:13px}
+.tblFit td,.tblFit th{padding:8px 10px}

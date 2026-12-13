@@ -5,20 +5,26 @@ export interface GateDef {
   key: GateKey;
   name: string;
   tiers: Tier[];
+  /** The role accountable for the gate (sample org roles, not people). */
+  owner: string;
+  /** Time limit: the gate must be ready this many days before launch. */
+  limitDays: number;
+  /** One-line "how to complete" (the SOP). */
+  sop: string;
 }
 
 /** Readiness gates scaled by tier: Tier 1 → 10, Tier 2 → 7, Tier 3 → 3. */
 export const GATES: GateDef[] = [
-  { key: 'prd', name: 'PRD and scope signed off', tiers: [1, 2] },
-  { key: 'eng', name: 'Engineering complete', tiers: [1, 2, 3] },
-  { key: 'qa', name: 'QA and performance sign-off', tiers: [1, 2, 3] },
-  { key: 'flag', name: 'Feature flag and rollout plan', tiers: [1, 2] },
-  { key: 'sec', name: 'Security and legal review', tiers: [1] },
-  { key: 'docs', name: 'Docs and release notes', tiers: [1, 2, 3] },
-  { key: 'enable', name: 'Sales and SE enablement', tiers: [1] },
-  { key: 'support', name: 'Support runbook and training', tiers: [1, 2] },
-  { key: 'price', name: 'Pricing and packaging', tiers: [1] },
-  { key: 'comms', name: 'Customer comms', tiers: [1, 2] },
+  { key: 'prd', name: 'PRD and scope signed off', tiers: [1, 2], owner: 'Product manager', limitDays: 21, sop: 'Scope, success metrics and non-goals written in the PRD and signed off by the product lead.' },
+  { key: 'eng', name: 'Engineering complete', tiers: [1, 2, 3], owner: 'Engineering lead', limitDays: 7, sop: 'All launch tickets merged and deployed behind the flag, with no open P1 bugs.' },
+  { key: 'qa', name: 'QA and performance sign-off', tiers: [1, 2, 3], owner: 'QA lead', limitDays: 5, sop: 'Regression and load runs pass at target volume; sign-off posted on the ticket.' },
+  { key: 'flag', name: 'Feature flag and rollout plan', tiers: [1, 2], owner: 'Product manager', limitDays: 7, sop: 'Rollout stages, cohorts and rollback steps written and reviewed with engineering.' },
+  { key: 'sec', name: 'Security and legal review', tiers: [1], owner: 'Security lead', limitDays: 21, sop: 'Security and legal review complete, with every finding closed or accepted in writing.' },
+  { key: 'docs', name: 'Docs and release notes', tiers: [1, 2, 3], owner: 'Docs lead', limitDays: 10, sop: 'Docs outline from the source pack, user docs and release notes reviewed by the PM.' },
+  { key: 'enable', name: 'Sales and SE enablement', tiers: [1], owner: 'Enablement lead', limitDays: 7, sop: 'Talk track, demo environment and FAQ shared with sales and solutions engineers.' },
+  { key: 'support', name: 'Support runbook and training', tiers: [1, 2], owner: 'Support lead', limitDays: 7, sop: 'Runbook, macros and escalation path published; Servicing team briefed.' },
+  { key: 'price', name: 'Pricing and packaging', tiers: [1], owner: 'Product marketing', limitDays: 14, sop: 'SKU, price and packaging approved and set up in billing.' },
+  { key: 'comms', name: 'Customer comms', tiers: [1, 2], owner: 'Product marketing', limitDays: 3, sop: 'Customer announcement and in-app message approved and scheduled.' },
 ];
 
 export const gateName = (key: GateKey | null): string | undefined => GATES.find((g) => g.key === key)?.name;
@@ -54,6 +60,10 @@ export interface GateInfo {
   done: number;
   state: GateState;
   why: string;
+  /** The gate's time limit as a date: launch date minus its limitDays. */
+  readyBy: string;
+  /** Not ready and the time limit has passed. Shown as a flag; it doesn't change the gate's state. */
+  overLimit: boolean;
 }
 
 export interface LaunchInfo {
@@ -89,7 +99,8 @@ export function gateInfo(launch: Launch, gate: GateDef, issues: Issue[], asOf: s
   else if (open.some((i) => isOverdue(i, asOf))) [state, why] = ['risk', 'Overdue'];
   else if (open.some((i) => i.due != null && i.due > cutoff)) [state, why] = ['risk', 'Due after go/no-go'];
   else [state, why] = ['prog', `${open.length} open`];
-  return { gate, issues: its, done, state, why };
+  const readyBy = addDays(launch.launchDate, -gate.limitDays);
+  return { gate, issues: its, done, state, why, readyBy, overLimit: state !== 'ready' && asOf > readyBy };
 }
 
 export function launchInfo(launch: Launch, issues: Issue[], asOf: string): LaunchInfo {
