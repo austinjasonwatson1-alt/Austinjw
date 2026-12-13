@@ -101,48 +101,79 @@ async function main() {
   await scrollTo(p, '[class*=work]', 70);
   await caption(p, 'L1 Triage Agent: 3 of 10 gates need action, including a gate nobody filed a ticket for.');
   await pointAt(p, 'details:has-text("Support runbook and training") summary');
-  await wait(3800);
+  await wait(3400);
+  await caption(p, 'Every gate has an owner, a time limit and a how-to. Tickets open too long are flagged.');
+  await click(p, 'details[class*=gate]:has-text("Docs and release notes") summary');
+  await pointAt(p, 'details[class*=gate]:has-text("Docs and release notes") [class*=sop]');
+  await wait(4200);
 
   await caption(p, 'Finding a risk is half the job. Draft an alert to each owner…');
   await click(p, 'button:has-text("Review 2 alerts")');
-  await wait(3200);
+  await wait(3000);
   await caption(p, '…and nothing is sent until a person confirms.');
   await click(p, 'button:has-text("Send 2 alerts")');
-  await wait(2200);
+  await wait(1800);
 
   await scrollTo(p, 'aside', 80);
   await caption(p, 'The readiness agent: Claude reads the tracker with read-only tools and writes the go/no-go brief.');
   await click(p, 'button:has-text("Run readiness agent")');
   await p.waitForSelector('[class*=checks]', { timeout: 60_000 });
-  await wait(1200);
-  await caption(p, 'Every brief is checked against the data: real issue IDs, and the same call as the rules engine.');
-  await pointAt(p, '[class*=checks]');
+  await wait(1000);
+  await caption(p, 'Every brief is checked against the data, and against the rules on past launches.');
+  await click(p, 'details[class*=past] summary');
   await wait(4200);
-  await caption(p, 'Blocking risks with owners and issue IDs, then a three-line update for execs.');
-  await scrollTo(p, 'aside h4:has-text("Exec update")', 380);
-  await wait(3800);
+  await click(p, 'details[class*=past] summary');
 
   await scrollTo(p, '[class*=decision]', 150);
   await caption(p, 'A person makes the call. The decision is previewed, then posted as a status update.');
   await click(p, '[class*=decision] button:has-text("No-go")');
-  await wait(3400);
+  await wait(3000);
   await click(p, 'button:has-text("Record decision")');
-  await wait(1800);
+  await wait(1500);
+
+  await scrollTo(p, 'details[class*=gate]:has-text("QA and performance")', 160);
+  await caption(p, 'Docs hear early: when a ticket moves to In review, a docs outline and a Servicing heads-up are drafted.');
+  await click(p, 'details:has-text("QA and performance") button[aria-label^="LCH-127"]');
+  await pointAt(p, '[class*=trigNote]');
+  await wait(3400);
 
   await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-  await wait(900);
-  await caption(p, 'One switch to live Linear data: same launches, real tickets.');
-  await click(p, 'header button:has-text("Linear")');
-  await p.waitForSelector('text=Live from Linear', { timeout: 15_000 });
+  await wait(700);
+  await caption(p, 'Drafts wait for a PM in Approvals. Nothing is sent on its own.');
+  await click(p, 'nav button:has-text("Approvals")');
+  await click(p, '[class*=draft]:has-text("Servicing heads-up") button:has-text("Show draft")');
   await wait(2600);
-  await caption(p, 'The extra row is this project itself, scored by its own launch gates.');
-  await pointAt(p, '[role=listitem]:has-text("Launch Control v1")');
+  await click(p, '[class*=draft]:has-text("Servicing heads-up") button:has-text("Approve")');
+  await wait(1200);
+  await scrollTo(p, '[class*=autoGroup]', 120);
+  await caption(p, 'Automation levels: read-only, drafts for approval, and the one step that acts on its own.');
+  await wait(4200);
+
+  await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  await wait(700);
+  await caption(p, 'Catch-up: what already shipped, and whether Servicing was told.');
+  await click(p, 'nav button:has-text("Catch-up")');
+  await pointAt(p, '[class*=missRow]');
+  await wait(3000);
+  await caption(p, 'One note covers only the features Servicing missed. It stays a draft until the PM approves.');
+  await click(p, 'button:has-text("Draft catch-up note")');
+  await p.waitForSelector('[class*=draftLabel]', { timeout: 60_000 });
+  await scrollTo(p, '[class*=draftLabel]', 140);
+  await wait(4000);
+  await scrollTo(p, '[class*=week]', 140);
+  await caption(p, 'And the next 30 days of launches, by week, with how much notice docs got.');
   await wait(3600);
+
+  await click(p, 'nav button:has-text("Readiness board")');
+  await caption(p, 'One switch to live Linear data: same launches, real tickets.');
+  await click(p, 'header button:has-text("Live data")');
+  await p.waitForSelector('text=Live from Linear', { timeout: 15_000 });
+  await wait(3200);
 
   await scrollTo(p, '[class*=hyg]', 110);
   await caption(p, 'Tracker data quality: fixes are proposed, a person reviews, then they are written to Linear.');
   await click(p, '[class*=hyg] button:has-text("Review")');
-  await wait(4200);
+  await wait(3600);
   await click(p, '[class*=hyg] button:has-text("Cancel")');
 
   await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));

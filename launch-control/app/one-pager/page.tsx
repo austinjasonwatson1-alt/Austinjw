@@ -121,7 +121,7 @@ export default function OnePager() {
 
       <nav className={s.links} aria-label="Links">
         <a href="/">Live demo</a>
-        <a href="/demo.mp4">79-second walkthrough (video)</a>
+        <a href="/demo.mp4">2-minute walkthrough (video)</a>
         <a href={REPO}>Code</a>
         <a href={`${REPO}/docs/EVAL.md`}>Agent eval</a>
         <a href={`${REPO}/DECISIONS.md`}>Decisions log</a>
