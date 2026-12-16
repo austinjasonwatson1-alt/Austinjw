@@ -68,6 +68,14 @@ export function coachRangeYd(s: KickerRatings, weather: Weather, windMph: number
   return range * (T.low + ((T.high - T.low) * Math.max(0, Math.min(100, trust))) / 100);
 }
 
+/** Trust gains shrink near the top, so 100 means something. Losses are untouched. */
+export function softGain(trust: number, delta: number): number {
+  if (delta <= 0) return delta;
+  const S = CONFIG.career.trust.softTop;
+  const over = Math.max(0, trust - S.from) / (S.halfAt - S.from);
+  return delta * (1 - 0.5 * Math.min(1, over));
+}
+
 export function trustDelta(k: KickLog): number {
   const T = CONFIG.career.trust;
   const mult = 1 + (T.pressureMult - 1) * Math.min(1, k.pressure);

@@ -85,7 +85,9 @@ export function buildCamera(w: number, h: number, setup: KickSetup, lookBoost: n
   const planeY = goalPlaneY(setup.distanceYd);
   const x0 = kickSpotX(setup.level, setup.hash);
   const zoom = Math.min(pr.focalMax, pr.focalBase + pr.focalPerYard * Math.max(0, setup.distanceYd - 20));
-  const span = Math.min(w, h * 1.7);
+  // Tall phone screens: zoom in and crop the sides so the field fills the screen instead of a thin band.
+  const portrait = h > w * 1.2;
+  const span = portrait ? w * CONFIG.presentation.portraitZoom : Math.min(w, h * 1.7);
   const f = span * zoom;
   const back = pr.cameraBackFt * (zoom / pr.focalBase);
   const height = pr.cameraHeightFt * (zoom / pr.focalBase) ** 0.5;
@@ -98,7 +100,7 @@ export function buildCamera(w: number, h: number, setup: KickSetup, lookBoost: n
   let pos = { x: x0 - (dx / l) * back + sx, y: -(dy / l) * back, z: height + sz };
   let target = { x: 0, y: planeY, z: 12 + lookBoost };
   let focal = f;
-  let cy = h * 0.4;
+  let cy = h * (portrait ? CONFIG.presentation.portraitHorizon : 0.4);
   if (slow && slow.blend > 0) {
     // Push in behind the ball as it reaches the posts.
     const S = CONFIG.slowMo;
@@ -108,7 +110,7 @@ export function buildCamera(w: number, h: number, setup: KickSetup, lookBoost: n
     pos = { x: pos.x + (cpos.x - pos.x) * b + sx * 2, y: pos.y + (cpos.y - pos.y) * b, z: pos.z + (cpos.z - pos.z) * b + sz * 2 };
     target = { x: target.x + (ctgt.x - target.x) * b, y: planeY, z: target.z + (ctgt.z - target.z) * b };
     focal = f + (span * S.closeFocal - f) * b;
-    cy = h * (0.4 + 0.08 * b);
+    cy = h * ((portrait ? CONFIG.presentation.portraitHorizon : 0.4) + 0.08 * b);
   }
   return new Camera(pos, target, focal, w / 2, cy);
 }
@@ -982,7 +984,7 @@ export function drawMeters(ctx: CanvasRenderingContext2D, w: number, h: number, 
   const aw = Math.min(560, w * (compact ? 0.8 : 0.5));
   const ah = compact ? 16 : 20;
   const ax = w / 2 - aw / 2;
-  const ay = h - (compact ? 96 : 64);
+  const ay = h - (compact ? (h > w * 1.2 ? 124 : 96) : 64);
   ctx.save();
   ctx.globalAlpha = showAcc ? (v.phase === 'accuracy' ? 1 : 0.8) : v.phase === 'power' ? 0.45 : 0.2;
   panel(ctx, ax - 14, ay - 30, aw + 28, ah + 44);

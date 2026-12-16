@@ -196,6 +196,8 @@ export const CONFIG = {
     points: {
       // Points can be fractional; the game shows whole points.
       earnMult: 1.3, // global rate on everything you earn
+      // Near the top, points come slower: from `from` overall, each point of overall takes `perPoint` off the rate.
+      topTaper: { from: 80, perPoint: 0.06, floor: 0.25 },
       levelMult: { hs: 1, college: 1, nfl: 0.65 }, // NFL seasons are long: each kick is worth less
       fgMade: 0.75,
       fg40: 0.5, // extra for 40-49
@@ -204,6 +206,7 @@ export const CONFIG = {
       perfectGame: 2, // at least 2 kicks, all made
       gameWinner: 3,
       careerLong: 1,
+      milestone: 2, // each career milestone (100 NFL field goals, first 60-yarder...)
       drillPerMake: 0.75, // weekly drill, goes into the skill you pick
       campBase: 7, // offseason camp: the biggest single chunk of the year
       campPerMake: 2,
@@ -224,6 +227,10 @@ export const CONFIG = {
       // The coach's kicking range: kicker range (in this weather) times this, by trust 0 → 100
       rangeFrac: { low: 0.8, high: 1.04 },
       desperationBonusYd: 6, // last play of a half/game: will try a longer one
+      // Near the top, trust is slower to earn: gains shrink from `from` and are halved at 100.
+      softTop: { from: 70, halfAt: 100 },
+      // A new season with the same coach: trust above `above` keeps only `keep` of the excess.
+      seasonCarry: { above: 70, keep: 0.6 },
     },
 
     sim: {
@@ -411,6 +418,8 @@ export const CONFIG = {
   },
 
   presentation: {
+    portraitZoom: 1.5, // phones held upright: how much tighter the kick camera frames
+    portraitHorizon: 0.4, // where the posts sit, as a fraction of screen height, upright
     flightPlaybackSpeed: 1.0,
     cameraBackFt: 36, // camera distance behind the ball on a 20-yard kick
     cameraHeightFt: 9.5,

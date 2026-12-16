@@ -39,9 +39,9 @@ export const TRAITS: TraitDef[] = [
   { id: 'iceWater', name: 'Ice Water', effect: 'Icing no longer speeds up your meters', goal: 'Make 3 game-winning or tying kicks', progress: (k) => [k.clutchMade, 3] },
   { id: 'windWhisperer', name: 'Wind Whisperer', effect: '+8 Wind control', goal: 'Make 20 field goals in 12+ mph wind', progress: (k) => [k.windMade, 20] },
   { id: 'coldBlooded', name: 'Cold Blooded', effect: '+6 Power in rain, snow and cold', goal: 'Make 12 field goals in bad weather', progress: (k) => [k.badWeatherMade, 12] },
-  { id: 'metronome', name: 'Metronome', effect: '+8 Consistency', goal: 'Make 15 field goals in a row', progress: (k) => [k.bestStreak, 15] },
+  { id: 'metronome', name: 'Metronome', effect: '+8 Consistency', goal: 'Make 20 field goals in a row', progress: (k) => [k.bestStreak, 20] },
   { id: 'closer', name: 'The Closer', effect: '+8 Composure', goal: 'Make 12 high-pressure field goals', progress: (k) => [k.pressureMade, 12] },
-  { id: 'automatic', name: 'Automatic', effect: '+5 Accuracy', goal: 'Make 100 career field goals', progress: (k) => [k.fgMade, 100] },
+  { id: 'automatic', name: 'Automatic', effect: '+5 Accuracy', goal: 'Make 150 career field goals', progress: (k) => [k.fgMade, 150] },
 ];
 
 export function hasTrait(c: Career, id: TraitId): boolean {

@@ -441,7 +441,7 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
             {summary.notes.length > 0 && (
               <ul className="notes">
                 {summary.notes.map((n, i) => (
-                  <li key={i} className={n.startsWith('NEW ') ? 'rec-note' : n.startsWith('Game-winning') ? 'gw-note' : ''}>
+                  <li key={i} className={n.startsWith('NEW ') || n.startsWith('MILESTONE') ? 'rec-note' : n.startsWith('Game-winning') ? 'gw-note' : ''}>
                     {n}
                   </li>
                 ))}

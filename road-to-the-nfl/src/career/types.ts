@@ -173,6 +173,8 @@ export interface Career {
   money?: number; // $M banked (NFL)
   staff?: Staff;
   deals?: Deal[];
+  welcomed?: boolean; // dismissed the first-day explainer
+  milestones?: string[]; // ladder:step ids already reached
   staffFresh?: string[]; // hired this offseason: already paid for the coming season
   traits?: TraitId[];
   counters?: Counters;

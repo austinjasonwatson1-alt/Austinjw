@@ -32,6 +32,7 @@ import { bookName, type RecordBook } from '../../career/records';
 import { addLegacy, blankCounters, readSettings, TRAITS } from '../../career/story';
 import { awardRaces, awardScore, draftBoard, pct as lgPct, points as lgPoints, type LeagueKicker } from '../../career/league';
 import { careerReport } from '../../career/report';
+import { nextMilestones } from '../../career/milestones';
 import { coachRangeYd, levelCost, nextLevelEffect, overall, SKILLS } from '../../career/progression';
 import { saveCareer } from '../../career/save';
 import type { Career, Offer, SkillKey } from '../../career/types';
@@ -57,6 +58,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
   const [tab, setTab] = useState<Tab>('home');
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [saved, setSaved] = useState(true);
+  const [more, setMore] = useState(false);
 
   // Autosave on every change (games, spending, decisions).
   useEffect(() => {
@@ -80,6 +82,30 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
   if (c.pending?.kind === 'retired' && c.summary) return <Summary c={c} onMenu={onMenu} />;
 
   const s = c.season;
+  const pts = Math.floor(c.points);
+  const deals = (c.deals ?? []).length;
+  const tabs: [Tab, string][] = [
+    ['home', 'Home'],
+    ['schedule', 'Schedule'],
+    ['league', 'League'],
+    ['skills', `Skills${pts >= 1 ? ` · ${pts}` : ''}`],
+    ['practice', 'Practice'],
+    ['depth', 'Depth chart'],
+    ...(c.stage === 'nfl' ? [['business', `Business${deals ? ` · ${deals}` : ''}`] as [Tab, string]] : []),
+    ['stats', 'Career stats'],
+  ];
+  const go = (k: Tab) => {
+    setTab(k);
+    setMore(false);
+    window.scrollTo({ top: 0 });
+  };
+  const PHONE: { k: Tab; l: string; icon: string; badge?: number }[] = [
+    { k: 'home', l: 'Home', icon: '⌂' },
+    { k: 'schedule', l: 'Schedule', icon: '▦' },
+    { k: 'skills', l: 'Skills', icon: '▲', badge: pts },
+    { k: 'practice', l: 'Practice', icon: '◎' },
+  ];
+  const inMore = !PHONE.some((p) => p.k === tab);
   return (
     <div className="screen career" style={{ '--accent': accent, '--team': c.team?.primary ?? '#1a2340' } as CSSProperties}>
       <header className="c-head">
@@ -102,20 +128,9 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
             <div className="c-ovr-l">Overall</div>
           </div>
         </div>
-        <nav className="tabs">
-          {(
-            [
-              ['home', 'Home'],
-              ['schedule', 'Schedule'],
-              ['league', 'League'],
-              ['skills', `Skills${Math.floor(c.points) >= 1 ? ` · ${Math.floor(c.points)}` : ''}`],
-              ['practice', 'Practice'],
-              ['depth', 'Depth chart'],
-              ...(c.stage === 'nfl' ? [['business', `Business${(c.deals ?? []).length ? ` · ${(c.deals ?? []).length}` : ''}`]] : []),
-              ['stats', 'Career stats'],
-            ] as [Tab, string][]
-          ).map(([k, l]) => (
-            <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>
+        <nav className="tabs" aria-label="Career sections">
+          {tabs.map(([k, l]) => (
+            <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => go(k)}>
               {l}
             </button>
           ))}
@@ -134,6 +149,40 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
         {tab === 'stats' && <Stats c={c} />}
         {s && tab === 'home' && null}
       </main>
+
+      {more && <div className="more-scrim" onClick={() => setMore(false)} />}
+      {more && (
+        <div className="more-sheet" role="menu">
+          {tabs
+            .filter(([k]) => !PHONE.some((p) => p.k === k))
+            .map(([k, l]) => (
+              <button key={k} role="menuitem" className={tab === k ? 'on' : ''} onClick={() => go(k)}>
+                {l}
+              </button>
+            ))}
+          <button role="menuitem" onClick={onMenu}>
+            Main menu
+          </button>
+        </div>
+      )}
+      <nav className="tabbar" aria-label="Career sections">
+        {PHONE.map((p) => (
+          <button key={p.k} className={tab === p.k ? 'on' : ''} aria-current={tab === p.k ? 'page' : undefined} onClick={() => go(p.k)}>
+            <span className="tb-icon" aria-hidden="true">
+              {p.icon}
+            </span>
+            <span className="tb-l">{p.l}</span>
+            {p.badge ? <span className="tb-badge">{p.badge}</span> : null}
+          </button>
+        ))}
+        <button className={inMore || more ? 'on' : ''} aria-expanded={more} onClick={() => setMore(!more)}>
+          <span className="tb-icon" aria-hidden="true">
+            ⋯
+          </span>
+          <span className="tb-l">More</span>
+          {deals ? <span className="tb-badge">{deals}</span> : null}
+        </button>
+      </nav>
     </div>
   );
 }
@@ -145,6 +194,7 @@ function Home({ c, setC, setOverlay, goSkills }: { c: Career; setC: (c: Career) 
   const s = c.season;
   return (
     <div className="home-grid">
+      {!c.welcomed && c.history.length === 0 && c.stage === 'hs' && <Welcome onDone={() => setC({ ...c, welcomed: true })} />}
       <section className="card next">
         <NextUp c={c} setC={setC} setOverlay={setOverlay} goSkills={goSkills} />
       </section>
@@ -197,7 +247,71 @@ function Home({ c, setC, setOverlay, goSkills }: { c: Career; setC: (c: Career) 
           ))}
         </ul>
       </section>
+      <Chasing c={c} />
     </div>
+  );
+}
+
+function Welcome({ onDone }: { onDone: () => void }) {
+  const steps = [
+    ['Win the job', 'Beat the returning kicker in camp. Lose and you start the year as the backup.'],
+    ['Kick on game day', 'The game sims until the coach sends you out. Makes build his trust; trust buys longer tries and bigger moments.'],
+    ['Get better', 'Made kicks, awards, records and offseason camp earn skill points. Spend them on the Skills tab.'],
+    ['Move up', 'Recruiting stars and college offers, then the draft, contracts and a shot at the Hall of Fame.'],
+  ];
+  return (
+    <section className="card welcome">
+      <div className="eyebrow">How a career works</div>
+      <ol className="welcome-steps">
+        {steps.map(([t, d], i) => (
+          <li key={i}>
+            <span className="ws-n">{i + 1}</span>
+            <div>
+              <div className="ws-t">{t}</div>
+              <div className="note">{d}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <button className="ghost small" onClick={onDone}>
+        Got it
+      </button>
+    </section>
+  );
+}
+
+/** Milestones and records within reach: something to chase in every season. */
+function Chasing({ c }: { c: Career }) {
+  const marks = nextMilestones(c, 3).map((m) => ({ label: m.label, now: m.now, target: m.target, tag: 'Milestone' }));
+  const book = c.records;
+  const recs = book
+    ? book.entries
+        .filter((e) => e.brokenYear === null && e.value > 0 && e.kind !== 'gameFg')
+        .map((e) => ({ label: e.label, now: Math.min(e.mine, e.value), target: e.value + 1, tag: book.scope === 'nfl' ? 'NFL record' : `${bookName(book)[0].toUpperCase()}${bookName(book).slice(1)} record` }))
+        .sort((a, b) => b.now / b.target - a.now / a.target)
+        .slice(0, 2)
+    : [];
+  const rows = [...marks, ...recs];
+  if (!rows.length) return null;
+  return (
+    <section className="card chasing">
+      <h2>Chasing</h2>
+      {rows.map((r) => (
+        <div key={r.tag + r.label} className="chase">
+          <div className="chase-top">
+            <span>
+              <span className="chase-tag">{r.tag}</span> {r.label}
+            </span>
+            <span className="chase-n">
+              {r.now.toLocaleString()} / {r.target.toLocaleString()}
+            </span>
+          </div>
+          <div className="rec-bar">
+            <div style={{ width: `${Math.min(100, (r.now / r.target) * 100)}%` }} />
+          </div>
+        </div>
+      ))}
+    </section>
   );
 }
 
@@ -561,6 +675,14 @@ function Business({ c, setC }: { c: Career; setC: (c: Career) => void }) {
 // Skills
 
 function Skills({ c, setC }: { c: Career; setC: (c: Career) => void }) {
+  // Spending is permanent once you leave the tab; until then, Undo walks it back.
+  const [undo, setUndo] = useState<Career[]>([]);
+  const spend = (key: SkillKey) => {
+    const n = spendPoint(c, key);
+    if (n === c) return;
+    setUndo([...undo, c].slice(-30));
+    setC(n);
+  };
   return (
     <div className="skills">
       <div className="skills-head">
@@ -568,8 +690,40 @@ function Skills({ c, setC }: { c: Career; setC: (c: Career) => void }) {
           <div className="eyebrow">Skill points</div>
           <div className="big-num">{Math.floor(c.points)}</div>
         </div>
-        <p className="note">Costs: 1 point per level below 60, 2 from 60 to 79, 3 from 80 to 89, 5 from 90 up. Spending is permanent. {c.age >= 33 ? 'From your mid-thirties Power slips each year, so points go toward holding it up.' : ''}</p>
+        <p className="note">
+          Costs: 1 point per level below 60, 2 from 60 to 79, 3 from 80 to 89, 5 from 90 up. Points come slower once you are among the best. Undo works until you leave this tab.{' '}
+          {c.age >= 33 ? 'From your mid-thirties Power slips each year, so points go toward holding it up.' : ''}
+        </p>
+        <button className="ghost small undo" disabled={!undo.length} onClick={() => { setC(undo[undo.length - 1]); setUndo(undo.slice(0, -1)); }}>
+          Undo{undo.length ? ` (${undo.length})` : ''}
+        </button>
       </div>
+      {SKILLS.map(({ key, label, blurb }) => {
+        const v = c.skills[key];
+        const cost = levelCost(v);
+        const can = c.points >= cost && v < 99;
+        return (
+          <div key={key} className="skill">
+            <div className="skill-top">
+              <div className="skill-name">{label}</div>
+              <div className="skill-v">{v}</div>
+            </div>
+            <div className="skill-bar" role="meter" aria-label={label} aria-valuenow={v} aria-valuemin={1} aria-valuemax={99}>
+              <div className="skill-fill" style={{ width: `${v}%` }} />
+              {[60, 80, 90].map((t) => (
+                <div key={t} className="skill-tick" style={{ left: `${t}%` }} />
+              ))}
+            </div>
+            <div className="skill-foot">
+              <span className="note">{blurb}</span>
+              <span className="note">{v < 99 ? `Next: ${nextLevelEffect(key as SkillKey, c.skills)}` : 'Maxed'}</span>
+              <button className={can ? 'primary small' : 'ghost small'} disabled={!can} aria-label={`Raise ${label} for ${cost} point${cost > 1 ? 's' : ''}`} onClick={() => spend(key as SkillKey)}>
+                +1 · {v < 99 ? `${cost} pt${cost > 1 ? 's' : ''}` : '—'}
+              </button>
+            </div>
+          </div>
+        );
+      })}
       <h2>Traits</h2>
       <div className="traits">
         {TRAITS.map((t) => {
@@ -592,33 +746,6 @@ function Skills({ c, setC }: { c: Career; setC: (c: Career) => void }) {
           );
         })}
       </div>
-      <h2>Skills</h2>
-      {SKILLS.map(({ key, label, blurb }) => {
-        const v = c.skills[key];
-        const cost = levelCost(v);
-        const can = c.points >= cost && v < 99;
-        return (
-          <div key={key} className="skill">
-            <div className="skill-top">
-              <div className="skill-name">{label}</div>
-              <div className="skill-v">{v}</div>
-            </div>
-            <div className="skill-bar">
-              <div className="skill-fill" style={{ width: `${v}%` }} />
-              {[60, 80, 90].map((t) => (
-                <div key={t} className="skill-tick" style={{ left: `${t}%` }} />
-              ))}
-            </div>
-            <div className="skill-foot">
-              <span className="note">{blurb}</span>
-              <span className="note">{v < 99 ? `Next: ${nextLevelEffect(key as SkillKey, c.skills)}` : 'Maxed'}</span>
-              <button className={can ? 'primary small' : 'ghost small'} disabled={!can} onClick={() => setC(spendPoint(c, key as SkillKey))}>
-                +1 · {v < 99 ? `${cost} pt${cost > 1 ? 's' : ''}` : '—'}
-              </button>
-            </div>
-          </div>
-        );
-      })}
     </div>
   );
 }

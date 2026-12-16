@@ -31,7 +31,14 @@ export function staffCost(s: Staff): number {
 /** Skill-point multiplier: the global earn rate times your kicking coach. */
 export function earnMult(c: Career): number {
   const tier = c.staff?.coach ?? 0;
-  return CONFIG.career.points.earnMult * (tier ? 1 + CONFIG.business.coach[tier - 1].bonus : 1);
+  return CONFIG.career.points.earnMult * (tier ? 1 + CONFIG.business.coach[tier - 1].bonus : 1) * topTaper(c);
+}
+
+/** Elite kickers improve slower: the last few points of overall are a grind. */
+export function topTaper(c: Career): number {
+  const T = CONFIG.career.points.topTaper;
+  const ovr = Math.round((c.skills.power + c.skills.accuracy + c.skills.composure + c.skills.windControl + c.skills.consistency) / 5);
+  return Math.max(T.floor, 1 - Math.max(0, ovr - T.from) * T.perPoint);
 }
 
 export type StaffKey = 'coach' | 'psych' | 'trainer';

@@ -5,7 +5,8 @@ import { Rng } from '../sim/rng';
 import { COLLEGES, FIRST, HS_COLORS, LAST, MASCOTS, NFL_TEAMS, TOWNS } from './data';
 import { GameSim, type GameSetup } from './gamesim';
 import { advanceLeague, buildLeague, seasonAwards, syncMyTeam } from './league';
-import { earnMult, endOfSeasonBusiness, payStaff } from './business';
+import { earnMult, endOfSeasonBusiness, payStaff, topTaper } from './business';
+import { checkMilestones, seedMilestones } from './milestones';
 import { makeRecordBook, updateRecords, type RecordBook, type RecordScope } from './records';
 import { advanceStandings, buildStandings, mySeed, sorted } from './standings';
 import { advanceNemesis, blankCounters, easeSlump, effectiveSkills, pressFor, startSlump, trackKicks, type PressConf } from './story';
@@ -165,6 +166,7 @@ export function newCareer(slot: number, kicker: KickerProfile, seed: number): Ca
     draftNote: null,
     settings: { autoXp: false },
     summary: null,
+    milestones: [],
   };
   const rng = rngFor(c, 'new');
   c.team = hsTeam(rng, kicker.school);
@@ -352,8 +354,9 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
   g.result = { us, them, kicks, pointsEarned: pts, trustBefore, trustAfter: c.trust, notes, ot: sim.ot };
   const resTxt = `${won ? 'Beat' : us < them ? 'Lost to' : 'Tied'} ${g.opp.name} ${us}-${them}`;
   const fgTxt = fgs.length ? ` · ${fgs.filter((k) => k.made).length}/${fgs.length} FG` : '';
-  news(c, `${g.label ? g.label + ': ' : `Week ${g.week}: `}${resTxt}${fgTxt}.`);
-  for (const n of notes) news(c, n);
+  const perfect = notes.some((n) => n.startsWith('Perfect day'));
+  news(c, `${g.label ? g.label + ': ' : `Week ${g.week}: `}${resTxt}${fgTxt}${perfect ? ' · perfect day' : ''}.`);
+  for (const n of notes) if (!n.startsWith('Perfect day') && !n.startsWith('Kickoff')) news(c, n);
 
   // Standings: everyone else plays this week too.
   if (c.standings && !g.playoff) advanceStandings(c.standings, rng, g.opp.name, us > them ? true : us < them ? false : null);
@@ -365,10 +368,17 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
   const callObjs = updateRecords(c, kicks, s.fgm);
   const calls = callObjs.map((x) => x.text);
   for (const call of callObjs) {
-    c.points += C().records.bonus[call.scope];
+    c.points += C().records.bonus[call.scope] * topTaper(c);
     notes.push(call.text);
     news(c, call.text);
     c.recordsBroken = [...(c.recordsBroken ?? []), `${c.year} ${call.text.replace(/\.$/, '')}`];
+  }
+
+  // Milestones
+  for (const m of checkMilestones(c)) {
+    c.points += C().points.milestone * topTaper(c);
+    notes.push(`MILESTONE: ${m}.`);
+    news(c, `Milestone: ${m}.`);
   }
 
   // Traits
@@ -486,7 +496,7 @@ function advanceSchedule(c: Career, rng: Rng) {
       const title = lvl === 'hs' ? 'State Champion' : lvl === 'college' ? 'National Champion' : 'Super Bowl Champion';
       s.postseason = title;
       c.titles.push(`${c.year} ${title}`);
-      c.points += C().points.awards.champion;
+      c.points += C().points.awards.champion * topTaper(c);
       news(c, `${c.team!.name} win the ${labels[labels.length - 1]}!`);
     } else if (last.label === 'Bowl Game') s.postseason = 'Won bowl game';
   } else if (last.playoff && last.result) {
@@ -525,7 +535,7 @@ function endSeason(c: Career) {
     c.honors.push(`${c.year} ${h}`);
     const bonus =
       h === 'All-State' ? A.allState : h === 'All-American' ? A.allAmerican : h === 'National Kicker of the Year' ? A.nationalAward : h === 'Pro Bowl' || h === 'Second-team All-Pro' ? A.proBowl : h === 'First-team All-Pro' ? A.allPro : A.allConference;
-    c.points += bonus;
+    c.points += bonus * topTaper(c);
     news(c, `${c.kicker.name} named ${h}.`);
   }
   c.history.push(s);
@@ -647,8 +657,15 @@ function nextSeasonSameTeam(c: Career, rng: Rng): Career {
     return c;
   }
   c.rival = null;
+  carryTrust(c);
   startSeason(c);
   return c;
+}
+
+/** Same coach, new season: he still likes you, but you have to show him again. */
+function carryTrust(c: Career) {
+  const K = C().trust.seasonCarry;
+  if (c.trust > K.above) c.trust = Math.round(K.above + (c.trust - K.above) * K.keep);
 }
 
 // ---------------------------------------------------------------------------
@@ -1144,7 +1161,7 @@ export function campCost(from: number, to: number) {
 /** Fill in fields added after a save was made (records, standings). */
 export function migrateCareer(c0: Career): Career {
   const needBooks = c0.collegeBooks === undefined && (c0.stage === 'college' || c0.history.some((h) => h.stage === 'college'));
-  if (c0.records !== undefined && c0.standings !== undefined && c0.counters !== undefined && !needBooks && c0.league !== undefined) return c0;
+  if (c0.records !== undefined && c0.standings !== undefined && c0.counters !== undefined && !needBooks && c0.league !== undefined && c0.milestones !== undefined) return c0;
   const c = clone(c0);
   const rng = rngFor(c, 'migrate');
   if (c.records === undefined) {
@@ -1218,6 +1235,7 @@ export function migrateCareer(c0: Career): Career {
       }
     }
   }
+  seedMilestones(c);
   return c;
 }
 

@@ -39,18 +39,14 @@ export function App() {
                     {STAGE[c.stage]}
                     {c.stage !== 'retired' && c.stage !== 'draft' ? ` · ${seasonLabel(c)}` : ''} · {c.team?.short ?? '—'} · OVR {overall(c.skills)} · {c.year}
                   </div>
-                  <div className="slot-btns">
-                    <button className="primary small" onClick={() => setScreen({ name: 'career', career: c })}>
-                      {c.stage === 'retired' ? 'View' : 'Continue'}
-                    </button>
-                    <CopyCode career={c} />
-                    <DeleteButton
-                      onDelete={() => {
-                        deleteCareer(slot);
-                        refresh((n) => n + 1);
-                      }}
-                    />
-                  </div>
+                  <SlotButtons
+                    career={c}
+                    onOpen={() => setScreen({ name: 'career', career: c })}
+                    onDelete={() => {
+                      deleteCareer(slot);
+                      refresh((n) => n + 1);
+                    }}
+                  />
                 </>
               ) : (
                 <>
@@ -81,15 +77,43 @@ export function App() {
   );
 }
 
+/** Continue is the big button. Copying and deleting live behind Manage, away from it. */
+function SlotButtons({ career, onOpen, onDelete }: { career: Career; onOpen: () => void; onDelete: () => void }) {
+  const [manage, setManage] = useState(false);
+  return (
+    <>
+      <div className="slot-btns">
+        <button className="primary slot-go" onClick={onOpen}>
+          {career.stage === 'retired' ? 'View' : 'Continue'}
+        </button>
+        <button className="ghost small slot-manage" aria-expanded={manage} onClick={() => setManage(!manage)}>
+          {manage ? 'Done' : 'Manage'}
+        </button>
+      </div>
+      {manage && (
+        <div className="slot-btns slot-tools">
+          <CopyCode career={career} />
+          <DeleteButton onDelete={onDelete} />
+        </div>
+      )}
+    </>
+  );
+}
+
 function DeleteButton({ onDelete }: { onDelete: () => void }) {
   const [sure, setSure] = useState(false);
   return sure ? (
-    <button className="ghost small danger" onClick={onDelete}>
-      Delete for good
-    </button>
+    <>
+      <button className="ghost small danger" onClick={onDelete}>
+        Delete for good
+      </button>
+      <button className="ghost small" onClick={() => setSure(false)}>
+        Keep it
+      </button>
+    </>
   ) : (
     <button className="ghost small" onClick={() => setSure(true)}>
-      Delete
+      Delete career
     </button>
   );
 }

@@ -224,7 +224,14 @@ export function KickScene(props: Props) {
   const speedMult = (1 + eff * CONFIG.pressure.speedGain + (props.iced && !props.icingImmune ? CONFIG.icing.speedGain * cf : 0)) * CONFIG.difficulty[settings.difficulty].meterSpeed;
   const [traj, setTraj] = useState<Trajectory>('normal');
   const [tutorial, setTutorial] = useState(!settings.tutorialDone);
-  const [touch, setTouch] = useState(false);
+  // Phones and tablets get tap wording from the first frame, not after the first tap.
+  const [touch, setTouch] = useState(() => {
+    try {
+      return window.matchMedia('(pointer: coarse)').matches;
+    } catch {
+      return false;
+    }
+  });
   const [caption, setCaption] = useState<Caption | null>(null);
   const [replaying, setReplaying] = useState(false);
   const [snapUi, setSnapUi] = useState<null | 'live' | 'saved' | 'botched'>(null);
@@ -790,10 +797,14 @@ export function KickScene(props: Props) {
         : 'Read the wind · ← → or mouse to aim · ↑ ↓ high or low · SPACE / click to set'
       : ui.phase === 'power'
         ? ko?.type === 'onside'
-          ? 'Soft touch: SPACE inside the green band so it goes just past ten yards'
-          : 'SPACE to stop near the top · past the line = more leg, smaller sweet spot'
+          ? `Soft touch: ${touch ? 'tap' : 'SPACE'} inside the green band so it goes just past ten yards`
+          : touch
+            ? 'Tap to stop near the white line'
+            : 'SPACE to stop near the top · past the line = more leg, smaller sweet spot'
         : ui.phase === 'accuracy'
-          ? 'SPACE in the green'
+          ? touch
+            ? 'Tap in the green'
+            : 'SPACE in the green'
           : '';
   const koInfo = ui.result?.ko ?? null;
   const baseCall = ui.called && ui.result ? (koInfo ? { big: koInfo.call, good: koInfo.good } : callText(ui.result)) : null;
@@ -807,7 +818,7 @@ export function KickScene(props: Props) {
   const level = CONFIG.levels[setup.level];
 
   return (
-    <div className={`scene ${ui.slow ? 'slowmo' : ''}`} ref={wrapRef} style={{ '--accent': accent } as CSSProperties}>
+    <div className={`scene ${ui.slow ? 'slowmo' : ''} ${tutorial && !ko && ui.phase !== 'result' ? 'tut' : ''} ${touch ? 'touch' : ''}`} ref={wrapRef} style={{ '--accent': accent } as CSSProperties}>
       <canvas
         ref={canvasRef}
         className="scene-canvas"
@@ -958,10 +969,10 @@ export function KickScene(props: Props) {
             {ui.phase === 'aim'
               ? `Read the wind on the dial and the flags on the uprights, then move the target to play it. ${touch ? 'Drag' : 'Use ← → or the mouse'}. Pick a kick: High clears the rush but drifts more; Low cuts through wind but can get blocked. ${touch ? 'Tap Set aim' : 'Press Space or click'} when you're lined up.`
               : ui.phase === 'power'
-                ? 'The power meter climbs. Stop it near the white line. Going past it adds distance but shrinks the green sweet spot on the next meter.'
+                ? `The power meter climbs. ${touch ? 'Tap anywhere' : 'Press Space'} to stop it near the white line. Going past it adds distance but shrinks the green sweet spot on the next meter.`
                 : ui.phase === 'accuracy'
-                  ? 'Stop the marker in the green. Early or late hooks or slices the ball. Big moments make the meters faster and shakier.'
-                  : 'Watch it fly. Close calls go to slow motion. Space skips ahead.'}
+                  ? `${touch ? 'Tap' : 'Press Space'} when the marker is in the green. Early or late hooks or slices the ball. Big moments make the meters faster and shakier.`
+                  : `Watch it fly. Close calls go to slow motion. ${touch ? 'Tap' : 'Space'} skips ahead.`}
           </div>
           <button
             className="ghost small"

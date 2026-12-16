@@ -91,6 +91,14 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
   device; turn it off on the start screen, and the mute button silences it too).
 - **Left-footed kickers** swing from the other side with the holder flipped. **Wind control** tightens your wind
   reading from a wide range to an exact number. **Coach trust** at a new team starts higher the better you are.
+- **Milestones and chases:** 100 NFL field goals, 1,000 NFL points, your first 60-yarder, a 100-point season and
+  more each pay a few skill points. The Home tab's Chasing card shows the milestones and records closest to falling.
+- **The climb:** high school and college growth is quick; from about 80 overall, points come slower, so an elite
+  kicker peaks around 28-31 instead of maxing out at 24 (`career.points.topTaper`). Coach trust is slower to earn
+  near 100 and settles back a little each new season with the same coach.
+- **Phones:** a bottom tab bar (Home, Schedule, Skills, Practice, More), 44-pixel tap targets, a kick camera framed
+  for a phone held upright with Set aim under your thumb, and tap wording in the tutorial from the first kick.
+- **Safety nets:** Undo on the Skills tab until you leave it, and copying or deleting a save sits behind Manage.
 - **Saving:** three slots in browser storage, saved after every game and decision. Older saves pick up new features.
 
 ## Layout

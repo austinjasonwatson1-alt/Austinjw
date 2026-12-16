@@ -5,7 +5,7 @@
 import { CONFIG, type LevelKey, type Weather } from '../config';
 import type { Hash, KickerRatings } from '../kick/physics';
 import { Rng } from '../sim/rng';
-import { autoMakeProb, coachRangeYd, evenSkills, trustDelta } from './progression';
+import { autoMakeProb, coachRangeYd, evenSkills, softGain, trustDelta } from './progression';
 import type { KickLog, Rival, Role, Team } from './types';
 
 export interface GameSetup {
@@ -499,7 +499,7 @@ export class GameSim {
     if (mine) {
       this.myKicks.push(k);
       const A = CONFIG.story.coachAsk;
-      this.trust = Math.max(0, Math.min(100, this.trust + trustDelta(k) + (vouched ? (made ? A.vouchMake : A.vouchMiss) : 0)));
+      this.trust = Math.max(0, Math.min(100, this.trust + softGain(this.trust, trustDelta(k) + (vouched ? (made ? A.vouchMake : A.vouchMiss) : 0))));
     } else this.rivalKicks.push(k);
   }
 
