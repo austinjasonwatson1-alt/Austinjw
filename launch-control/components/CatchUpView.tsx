@@ -45,6 +45,7 @@ export default function CatchUpView({
     <>
       <section className={cx('band')}>
         <div className={cx('wrap')}>
+          <h1 className={cx('srOnly')}>Catch-up: what shipped and what&apos;s coming</h1>
           <p className={cx('step')}>
             <b>A</b> Shipped in the last 60 days
           </p>

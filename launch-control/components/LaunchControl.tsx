@@ -28,6 +28,7 @@ import {
   type FixAction,
 } from '@/lib/readiness';
 import { demoSnapshot } from '@/lib/tracker/demo';
+import { parseSnapshot } from '@/lib/tracker/validate';
 import { shippedFeatures } from '@/lib/tracker/shipped';
 import type { SourceKind, TrackerSnapshot } from '@/lib/tracker/types';
 import BriefPanel, { type Brief } from './BriefPanel';
@@ -41,6 +42,7 @@ import DeliveryKpis from './DeliveryKpis';
 import { DRAFT_KIND_LABEL, type Draft, type DraftKind } from './DraftCard';
 import HygienePanel, { type LogEntry } from './HygienePanel';
 import PasscodeDialog from './PasscodeDialog';
+import Tour, { type TourStep } from './Tour';
 
 const TRACKER_TIMEOUT_MS = 5_000;
 /** A little over the server's 45 s Claude deadline, so the server's own error arrives first. */
@@ -48,7 +50,21 @@ const AGENT_TIMEOUT_MS = 50_000;
 const AGENT_RUNS_LABEL = '10 agent runs per hour';
 const CACHE_KEY = (id: string) => `lc-brief-${id}`;
 const SOURCE_KEY = 'lc-source';
+/** sessionStorage: this browser session's clicks (drafts, approvals, decisions, sample-data edits) survive a reload. */
+const SESSION_KEY = 'lc-session-v1';
 const PASS_KEY = 'lc-pass'; // sessionStorage: forgotten when the browser session ends
+const TOUR: TourStep[] = [
+  { target: 'headline', title: 'The finding comes first', text: 'One line says which launch is at risk, how many readiness gates need action, and how many days are left.' },
+  { target: 'calendar', title: 'Every launch on one calendar', text: 'Each bar runs from today to launch, built from its gates: blue ready, grey in progress, pink at risk. The white tick is go/no-go.' },
+  { target: 'gates', title: 'Why it is at risk', text: 'Each gate has an owner, a time limit and a how-to. Pink gates are blocked, overdue or have no ticket at all; amber tickets have been open too long.' },
+  { target: 'alerts', title: 'Reach the owners', text: 'Draft one alert per at-risk ticket to its owner. Nothing is sent until a person confirms.' },
+  { target: 'brief', title: 'The go/no-go brief', text: 'Claude reads the tracker with read-only tools and writes the recommendation, risks with owners, and an exec update. Every brief is checked against the data and the rules.' },
+  { target: 'decision', title: 'A person makes the call', text: 'Record Go, Go with conditions or No-go. It is previewed, then posted as a status update with the numbers behind it.' },
+  { target: 'quality', title: 'Clean data, no cleanup', text: 'Find tickets with no owner, no date or no recent update, and fix the safe ones in one click. Every change is logged.' },
+  { target: 'kpis', title: 'Numbers for leadership', text: 'Delivery KPIs from the tracker as it is today, each with a target.' },
+  { target: 'tabs', title: 'Catch-up and Approvals', text: 'Catch-up shows what shipped without telling Servicing and drafts one note. Approvals holds the drafts made automatically when work moves to review, so Docs and Servicing hear early.' },
+];
+
 type Tab = 'board' | 'catchup' | 'approvals';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'board', label: 'Readiness board' },
@@ -105,6 +121,7 @@ async function fetchSnapshot(source: SourceKind, signal: AbortSignal): Promise<T
 export default function LaunchControl() {
   const [rawSnap, setSnap] = useState<TrackerSnapshot | null>(null);
   const [tab, setTab] = useState<Tab>('board');
+  const [touring, setTouring] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [triggers, setTriggers] = useState<LogEntry[]>([]);
   /** Session-only launch changes from triggers: early access flag and when docs got the source pack. Keyed "source:id". */
@@ -275,6 +292,58 @@ export default function LaunchControl() {
       .catch(() => {});
     return () => ctl.abort();
   }, [snap, sel, pristine, agentAvailable, samples]);
+
+  // Restore this session's clicks once the first snapshot arrives (same day only), then keep saving them.
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!rawSnap || restored.current) return;
+    restored.current = true;
+    try {
+      const b = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+      if (!b || b.asOf !== rawSnap.asOf) return;
+      if (b.source === 'demo' && rawSnap.source === 'demo' && !b.pristine) {
+        const edited = parseSnapshot({ ...rawSnap, issues: b.issues });
+        if (edited) {
+          setSnap((cur) => cur && { ...cur, issues: edited.issues });
+          setPristine(false);
+        }
+      }
+      if (Array.isArray(b.drafts)) setDrafts(b.drafts);
+      if (Array.isArray(b.triggers)) setTriggers(b.triggers);
+      if (b.launchOverrides) setLaunchOverrides(b.launchOverrides);
+      if (b.triggerNotes) setTriggerNotes(b.triggerNotes);
+      if (b.decisions) setDecisions(b.decisions);
+      if (Array.isArray(b.alerted)) setAlerted(new Set(b.alerted));
+      if (Array.isArray(b.log)) setLog(b.log);
+      if (typeof b.saved === 'number') setSaved(b.saved);
+    } catch {
+      /* nothing saved, or storage blocked */
+    }
+  }, [rawSnap]);
+  useEffect(() => {
+    if (!rawSnap || !restored.current) return;
+    try {
+      sessionStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({
+          asOf: rawSnap.asOf,
+          source: rawSnap.source,
+          pristine,
+          issues: rawSnap.source === 'demo' && !pristine ? rawSnap.issues : undefined,
+          drafts,
+          triggers,
+          launchOverrides,
+          triggerNotes,
+          decisions,
+          alerted: [...alerted],
+          log,
+          saved,
+        }),
+      );
+    } catch {
+      /* storage full or blocked: the session just won't survive a reload */
+    }
+  }, [rawSnap, pristine, drafts, triggers, launchOverrides, triggerNotes, decisions, alerted, log, saved]);
 
   const summary = useMemo(() => (snap ? boardSummary(snap) : null), [snap]);
   const shipped = useMemo(() => (snap ? shippedFeatures(snap.asOf) : []), [snap?.asOf]);
@@ -667,6 +736,11 @@ export default function LaunchControl() {
 
   const reset = () => {
     stopAgent();
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+    } catch {
+      /* storage blocked */
+    }
     setDrafts([]);
     setTriggers([]);
     setLaunchOverrides({});
@@ -689,7 +763,7 @@ export default function LaunchControl() {
     <>
       <header className={cx('topbar')}>
         <div className={cx('topin')}>
-        <a className={cx('brand')} href="/" aria-label="Launch Control home">
+        <a className={cx('brand')} href="/">
           <svg viewBox="0 0 64 64" aria-hidden="true">
             <rect width="64" height="64" rx="14" fill="#0f2f52" />
             <rect x="10" y="26" width="9" height="12" rx="2" fill="#8fd3ff" />
@@ -704,7 +778,9 @@ export default function LaunchControl() {
         </a>
         <div className={cx('topright')}>
           <div className={cx('srcbar')}>
-            <span id="src-label">Data source</span>
+            <span id="src-label" className={cx('srcLabel')}>
+              Data source
+            </span>
             <span className={cx('toggle')} role="group" aria-labelledby="src-label">
               <button type="button" aria-pressed={source === 'linear'} onClick={() => switchSource('linear')}>
                 Live data (Linear)
@@ -727,7 +803,7 @@ export default function LaunchControl() {
         </div>
       </header>
 
-      <nav className={cx('tabs')} aria-label="Views">
+      <nav className={cx('tabs')} aria-label="Views" data-tour="tabs">
         <div className={cx('tabsIn')}>
           {TABS.map((t) => {
             const n = t.id === 'approvals' ? drafts.filter((d) => d.status === 'pending').length : 0;
@@ -741,6 +817,29 @@ export default function LaunchControl() {
         </div>
       </nav>
 
+      {tab === 'board' && (
+        <nav className={cx('jump')} aria-label="Jump to">
+          {[
+            ['gates', 'Gates'],
+            ['brief', 'Brief'],
+            ['quality', 'Data quality'],
+            ['kpis', 'KPIs'],
+          ].map(([id, label]) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+            >
+              {label}
+            </a>
+          ))}
+        </nav>
+      )}
+
+      <main>
       {tab === 'catchup' && (
         <CatchUpView
           asOf={snap.asOf}
@@ -769,6 +868,7 @@ export default function LaunchControl() {
           <p className={cx('step')}>
             <b>1</b> Which launches are at risk
           </p>
+          <div className={cx('introRow')}>
           <p className={cx('intro')}>
             {live
               ? `Live from Linear: ${snap.launches.length} upcoming launches.`
@@ -776,9 +876,13 @@ export default function LaunchControl() {
             Each launch must pass a set of readiness gates (checkpoints like QA sign-off, security review and docs) before its
             go/no-go review. GA means general availability.
           </p>
+          <button type="button" className={cx('tourBtn')} onClick={() => setTouring(true)}>
+            Take the 60-second tour
+          </button>
+          </div>
           <div className={cx('top')}>
             <div>
-              <h1>{summary.headline}</h1>
+              <h1 data-tour="headline">{summary.headline}</h1>
               <p className={cx('sub')}>{summary.sub}</p>
             </div>
             <div className={cx('kpis')}>
@@ -839,7 +943,7 @@ export default function LaunchControl() {
       )}
 
       <section className={cx('band', 'bandTight')}>
-        <p className={cx('wrap', 'step')}>
+        <p className={cx('wrap', 'step')} id="quality" data-tour="quality">
           <b>3</b> Keep the tracker data clean, so reports can come straight from it
         </p>
         <HygienePanel
@@ -855,7 +959,7 @@ export default function LaunchControl() {
       </section>
 
       <section className={cx('band', 'bandTight')}>
-        <p className={cx('wrap', 'step')}>
+        <p className={cx('wrap', 'step')} id="kpis" data-tour="kpis">
           <b>4</b> Track delivery, and show leadership the numbers
         </p>
         <DeliveryKpis kpis={kpis} />
@@ -883,6 +987,9 @@ export default function LaunchControl() {
 
       </>
       )}
+      </main>
+
+      <Tour steps={TOUR} open={touring && tab === 'board'} onClose={() => setTouring(false)} />
 
       <PasscodeDialog open={dlg != null} error={dlg?.error} onSubmit={(p) => closeDialog(p)} onCancel={() => closeDialog(null)} />
 

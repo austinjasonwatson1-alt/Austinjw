@@ -50,7 +50,7 @@
 .none{color:var(--pink);font-size:14px;margin:0 0 12px 24px}
 .st{border:1px solid var(--edge);background:var(--panel2);border-radius:999px;padding:6px 12px;font-size:13px;min-height:36px;white-space:nowrap}
 .st:hover{border-color:var(--sky)}
-.sD{color:var(--sky);border-color:rgba(143,211,255,.5)}.sX{color:var(--pink);border-color:rgba(255,92,138,.6)}
+.sD{color:var(--sky);border-color:rgba(143,211,255,.5)}.sX{color:#ff8fb0;border-color:rgba(255,92,138,.6)}
 .brief{position:sticky;top:16px}
 .btns{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
 .go{background:var(--sky);color:#0a2540;border:0;border-radius:10px;padding:12px 18px;font-weight:700;min-height:44px}
@@ -60,11 +60,11 @@
 .src{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mut);flex-wrap:wrap}
 .pill{border:1px solid var(--edge);border-radius:999px;padding:2px 10px;color:var(--ink)}
 .pill.ai{border-color:var(--sky);color:var(--sky)}
-.trace{list-style:none;margin:10px 0 0;padding:0;font-size:13px;color:var(--mut)}
+.trace{list-style:none;margin:10px 0 0;padding:0;font-size:13px;color:rgba(255,255,255,.8)}
 .trace li{padding:3px 0}
 .trace li::before{content:"→ ";color:var(--sky)}
 .out{margin-top:14px;border-top:1px solid var(--edge);padding-top:6px}
-.out h4{font-size:13px;font-weight:600;color:var(--mut);margin:16px 0 6px}
+.out h3,.out h4{font-size:13px;font-weight:600;color:var(--mut);margin:16px 0 6px}
 .out ul{margin:0;padding-left:18px}
 .out li{margin:4px 0}
 .out p{margin:4px 0}
@@ -184,7 +184,7 @@
 .verdict{display:flex;flex-direction:column;gap:8px;margin:6px 0 2px}
 .verdict p{font-size:16px;line-height:1.5;margin:0}
 .vbadge{align-self:flex-start;display:inline-flex;align-items:baseline;gap:8px;border-radius:10px;padding:8px 14px;font-size:20px;font-weight:700;letter-spacing:.02em;color:#0a2540}
-.vbadge small{font-size:12px;font-weight:600;color:inherit;opacity:.75;letter-spacing:0}
+.vbadge small{font-size:12px;font-weight:600;color:inherit;letter-spacing:0}
 .vno{background:var(--pink)}.vyes{background:var(--sky)}.vcond{background:#fff}
 .idchip{display:inline-block;border:1px solid var(--edge);background:rgba(143,211,255,.08);border-radius:6px;padding:2px 6px;margin:0 1px;font-size:12px;line-height:1.3;vertical-align:1px}
 .out li{font-size:15px;line-height:1.55}
@@ -192,7 +192,7 @@
 .risklist{list-style:none;padding-left:0 !important}
 .risklist li{border-left:3px solid var(--pink);padding:2px 0 2px 12px;margin:10px 0}
 .rgate{font-weight:600}
-.out h4{letter-spacing:.06em;text-transform:uppercase;font-size:12px;margin-top:20px}
+.out h3,.out h4{letter-spacing:.06em;text-transform:uppercase;font-size:12px;margin-top:20px}
 .panel{box-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 18px 40px -24px rgba(0,0,0,.55)}
 .kpis,.dk{box-shadow:0 18px 40px -24px rgba(0,0,0,.55)}
 .hyg{align-items:start}
@@ -284,3 +284,40 @@
 .engAsk b{display:block;font-size:15px;margin-bottom:2px}
 .engAsk span{font-size:13px;color:var(--mut);line-height:1.45}
 @media(max-width:700px){.engAsk{grid-template-columns:minmax(0,1fr)}}
+.srOnly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+/* Compact gate SOP line */
+.sopLine{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px;margin:0 0 10px 24px;font-size:13px;color:var(--mut);line-height:1.45}
+.sopLine b{color:var(--ink);font-weight:600;margin-right:4px}
+.sopHow summary{cursor:pointer;color:var(--sky);list-style:none;white-space:nowrap}
+.sopHow summary::-webkit-details-marker{display:none}
+.sopHow summary::after{content:" ▸"}
+.sopHow[open] summary::after{content:" ▾"}
+.sopHow p{margin:4px 0 0;color:var(--mut);flex-basis:100%}
+.sopHow[open]{flex-basis:100%}
+/* Jump bar: phones and tablets, where the board is long */
+.jump{display:none}
+:global(#gates),:global(#brief),:global(#quality),:global(#kpis){scroll-margin-top:64px}
+@media(max-width:900px){
+ .jump{display:flex;position:sticky;top:0;z-index:20;gap:6px;overflow-x:auto;padding:8px max(5vw,16px);background:rgba(10,37,64,.94);backdrop-filter:blur(6px);border-bottom:1px solid var(--edge);scrollbar-width:none}
+ .jump a{flex:none;color:var(--ink);text-decoration:none;font-size:13px;border:1px solid var(--edge);border-radius:999px;padding:6px 12px}
+ .jump a:active{border-color:var(--sky)}
+}
+@media(max-width:600px){
+ .srcLabel{display:none}
+ .topin{gap:10px}
+ .toggle button{padding:6px 10px}
+ .sopLine{margin-left:0}
+}
+/* Guided tour */
+.tourRing{position:fixed;z-index:60;border:2px solid var(--sky);border-radius:14px;box-shadow:0 0 0 9999px rgba(5,18,32,.55);pointer-events:none;transition:top .3s,left .3s,width .3s,height .3s}
+.tourCard{position:fixed;z-index:61;right:24px;bottom:24px;width:min(380px,calc(100vw - 32px));background:var(--panel2);border:1px solid var(--sky);border-radius:14px;padding:16px 18px;box-shadow:0 18px 40px -12px rgba(0,0,0,.6)}
+.tourCard h2{font-size:18px;margin:4px 0 6px}
+.tourCard p{font-size:14px;line-height:1.5;color:var(--ink)}
+.tourCard .btns{margin:12px 0 0;align-items:center}
+.tourCard:focus{outline:none}
+.tourBtn{background:none;border:1px solid var(--sky);color:var(--sky);border-radius:999px;padding:6px 14px;min-height:36px;font-size:14px;font-weight:600}
+.tourBtn:hover{background:rgba(143,211,255,.1)}
+.introRow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin:0 0 22px}
+.introRow .intro{margin:0}
+@media(max-width:600px){.tourCard{right:16px;bottom:16px}}
+@media(prefers-reduced-motion:reduce){.tourRing{transition:none}}

@@ -87,7 +87,7 @@ export default function BriefText({ text }: { text: string }) {
       {parseBrief(text).map((b, n) => {
         if (b.kind === 'heading') {
           section = b.text;
-          return <h4 key={n}>{b.text}</h4>;
+          return <h3 key={n}>{b.text}</h3>;
         }
         if (b.kind === 'list') {
           const risks = /^blocking risks/i.test(section);

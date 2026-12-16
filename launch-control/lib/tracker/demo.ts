@@ -7,7 +7,7 @@ const LAUNCHES: { id: string; name: string; ms: string; tier: Tier; d: number; p
   { id: 'L1', name: 'L1 Triage Agent', ms: 'General availability', tier: 1, d: 16, pm: 'Maya Chen', about: 'An AI agent that handles first-line incident triage', audience: 'Teams that route incidents to on-call engineers', notice: -5 },
   { id: 'L2', name: 'Change Risk Insights', ms: 'Early access', tier: 1, d: 23, pm: 'Jordan Ellis', about: 'Flags risky changes before they cause incidents', audience: 'Design-partner customers in the early access group' },
   { id: 'L3', name: 'Knowledge Graph API v2', ms: 'General availability', tier: 2, d: 9, pm: 'Priya Raman', about: 'A developer API for the service topology graph', audience: 'Customers who call the topology API from their own tools' },
-  { id: 'L4', name: 'ServiceNow connector 3.1', ms: 'Minor release', tier: 3, d: 4, pm: 'Sam Ortiz', about: 'Two-way sync between incidents and ServiceNow tickets', audience: 'Customers using the ticketing connector', notice: -1 },
+  { id: 'L4', name: 'Service desk connector 3.1', ms: 'Minor release', tier: 3, d: 4, pm: 'Sam Ortiz', about: 'Two-way sync between incidents and service desk tickets', audience: 'Customers using the service desk connector', notice: -1 },
   { id: 'L5', name: 'Incident timeline refresh', ms: 'Minor release', tier: 3, d: 30, pm: 'Maya Chen', about: 'A redesigned incident timeline view', audience: 'Everyone who reviews incidents in the web app' },
 ];
 
@@ -62,7 +62,7 @@ export const DEMO_ISSUE_ROWS: Row[] = [
   ['LCH-315', 'L3', 'support', 'Support macro for v1 to v2 questions', 'Support', 'Kara Singh', 'D', -2, 2],
   ['LCH-317', 'L3', 'comms', 'Developer changelog post', 'PMM', 'Nia Brooks', 'B', 7, 4],
   ['LCH-401', 'L4', 'eng', 'Two-way sync for work notes', 'R&D', 'Dana Kim', 'D', -3, 3],
-  ['LCH-403', 'L4', 'qa', 'Regression on supported ServiceNow versions', 'QA', 'Ivy Park', 'D', -1, 1],
+  ['LCH-403', 'L4', 'qa', 'Regression on supported service desk versions', 'QA', 'Ivy Park', 'D', -1, 1],
   ['LCH-405', 'L4', 'docs', 'Release notes 3.1', 'Docs', 'Erin Walsh', 'D', 0, 0],
   ['LCH-501', 'L5', 'eng', 'Timeline zoom and grouping', 'R&D', 'Ben Osei', 'P', 20, 2],
   ['LCH-503', 'L5', 'qa', 'Visual regression snapshots', 'QA', 'Ivy Park', 'B', 24, 9],

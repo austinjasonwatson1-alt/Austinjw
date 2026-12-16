@@ -32,6 +32,7 @@ import {
   TIER_LABEL,
 } from '../lib/tracker/linear-schema';
 import type { Tier } from '../lib/tracker/types';
+import { applyRestore, planRestore } from '../lib/tracker/linear-restore';
 import { ALERT_MARKER } from '../lib/readiness/alerts';
 import { DECISION_MARKER } from '../lib/readiness/decision';
 
@@ -114,7 +115,7 @@ async function main() {
 
   const linear = new LinearClient({ apiKey });
   const ex = await read(linear);
-  if (restore) return restoreSeeded(linear, ex, demo);
+  if (restore) return restoreSeeded(linear, asOf);
   const missing = {
     states: Object.values(STATE_FOR_STATUS).filter((s) => !ex.states.some((x) => x.name.toLowerCase() === s.name.toLowerCase())),
     projectLabels: tiers.map(TIER_LABEL).filter((n) => !ex.projectLabels.some((x) => x.name === n)),
@@ -203,42 +204,19 @@ async function main() {
   console.log(`Done. (${addDays(asOf, 0)})`);
 }
 
-/** Re-dates seeded projects and resets seeded issues (matched by name/title) to the seed, relative to today. */
-async function restoreSeeded(linear: LinearClient, ex: Existing, demo: ReturnType<typeof demoSnapshot>) {
-  const projectChanges = demo.launches.flatMap((l) => {
-    const p = ex.projects.find((x) => x.name === l.name);
-    const description = projectDescription(l.milestone, l.pm);
-    if (!p || (p.targetDate === l.launchDate && (p.description ?? '') === description)) return [];
-    return [{ p, l, description }];
-  });
-  console.log(`Restore: ${projectChanges.length} launch project(s) to re-date.`);
-  for (const c of projectChanges) console.log(`  ~ ${c.l.name}: ${c.p.targetDate} → ${c.l.launchDate}`);
-
-  const stateId = (status: keyof typeof STATE_FOR_STATUS) =>
-    ex.states.find((s) => s.name.toLowerCase() === STATE_FOR_STATUS[status].name.toLowerCase())?.id;
-  const changes = demo.issues.flatMap((d) => {
-    const live = ex.issues.find((i) => i.title === d.title);
-    if (!live) return [];
-    const description = d.owner ? ownerLine(d.owner) : '';
-    const want = { description, dueDate: d.due, state: STATE_FOR_STATUS[d.status].name };
-    const same = (live.description ?? '') === want.description && (live.dueDate ?? null) === want.dueDate && live.state.name === want.state;
-    return same ? [] : [{ live, d, want }];
-  });
-  console.log(`Restore: ${changes.length} seeded issue(s) differ from the seed.`);
-  for (const c of changes) console.log(`  ~ ${c.d.title}`);
+/** Re-dates seeded projects and resets seeded issues (matched by name/title) to the seed, relative to `asOf`. */
+async function restoreSeeded(linear: LinearClient, asOf: string) {
+  const plan = await planRestore(linear, teamKey, asOf);
+  console.log(`Restore: ${plan.projects.length} launch project(s) to re-date.`);
+  for (const c of plan.projects) console.log(`  ~ ${c.name}: ${c.from} → ${c.to}`);
+  console.log(`Restore: ${plan.issues.length} seeded issue(s) differ from the seed.`);
+  for (const c of plan.issues) console.log(`  ~ ${c.title}`);
   if (!write) {
     if (clearComments) await clearAppComments(linear);
     return console.log('Dry run: re-run with --restore --yes to reset them.');
   }
-  for (const c of projectChanges) {
-    await linear.updateProject(c.p.id, { targetDate: c.l.launchDate, description: c.description });
-    console.log(`~ re-dated ${c.l.name} → ${c.l.launchDate}`);
-  }
   if (clearComments) await clearAppComments(linear);
-  for (const c of changes) {
-    await linear.updateIssue(c.live.id, { description: c.want.description, dueDate: c.want.dueDate, stateId: stateId(c.d.status) });
-    console.log(`~ restored ${c.d.title}`);
-  }
+  await applyRestore(linear, plan, (line) => console.log(line));
   console.log('Done. (Nudge comments stay on the issues; delete them in Linear if you want a clean slate.)');
 }
 

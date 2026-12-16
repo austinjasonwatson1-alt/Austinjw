@@ -22,8 +22,8 @@ export default function Calendar({
   const rows = summary.infos.slice().sort((a, b) => a.daysOut - b.daysOut);
   return (
     <>
-      <div className={cx('cal')} role="list" aria-label="Launch calendar">
-        <div className={cx('axis')}>
+      <div className={cx('cal')} data-tour="calendar">
+        <div className={cx('axis')} aria-hidden="true">
           <span />
           <div className={cx('ticks')}>
             {TICKS.map((d) => (
@@ -34,17 +34,17 @@ export default function Calendar({
           </div>
           <span />
         </div>
+        <div role="list" aria-label="Launch calendar">
         {rows.map((x) => {
           const L = x.launch;
           const on = L.id === selected;
           const w = (Math.min(Math.max(x.daysOut, 0), AXIS_DAYS) / AXIS_DAYS) * 100;
           const gng = x.daysOut - 2 > 0 && x.daysOut <= AXIS_DAYS ? ((x.daysOut - 2) / AXIS_DAYS) * 100 : null;
           return (
+            <div key={L.id} role="listitem">
             <button
-              key={L.id}
               type="button"
               className={cx('row', on && 'on')}
-              role="listitem"
               aria-pressed={on}
               onClick={() => onSelect(L.id)}
             >
@@ -77,8 +77,10 @@ export default function Calendar({
                 })()}
               </span>
             </button>
+            </div>
           );
         })}
+        </div>
       </div>
       <div className={cx('legend')}>
         <span className={cx('ready')}>

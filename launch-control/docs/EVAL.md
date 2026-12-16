@@ -36,9 +36,9 @@ Run 2026-11-25 with `npm run eval -- --runs 3` · model `claude-sonnet-5-5` (eff
 | fresh | Knowledge Graph API v2 | 1 | GO WITH CONDITIONS (GO WITH CONDITIONS) ✓ | 4 / 0 | none | ✓ | 4.4 s | $0.013 |
 | fresh | Knowledge Graph API v2 | 2 | GO WITH CONDITIONS (GO WITH CONDITIONS) ✓ | 4 / 0 | none | ✓ | 4.8 s | $0.014 |
 | fresh | Knowledge Graph API v2 | 3 | GO WITH CONDITIONS (GO WITH CONDITIONS) ✓ | 4 / 0 | none | ✓ | 4.0 s | $0.013 |
-| fresh | ServiceNow connector 3.1 | 1 | GO (GO) ✓ | 3 / 0 | none | ✓ | 2.4 s | $0.009 |
-| fresh | ServiceNow connector 3.1 | 2 | GO (GO) ✓ | 3 / 0 | none | ✓ | 2.6 s | $0.009 |
-| fresh | ServiceNow connector 3.1 | 3 | GO (GO) ✓ | 3 / 0 | none | ✓ | 2.4 s | $0.009 |
+| fresh | Service desk connector 3.1 | 1 | GO (GO) ✓ | 3 / 0 | none | ✓ | 2.4 s | $0.009 |
+| fresh | Service desk connector 3.1 | 2 | GO (GO) ✓ | 3 / 0 | none | ✓ | 2.6 s | $0.009 |
+| fresh | Service desk connector 3.1 | 3 | GO (GO) ✓ | 3 / 0 | none | ✓ | 2.4 s | $0.009 |
 | fresh | Incident timeline refresh | 1 | GO WITH CONDITIONS (GO WITH CONDITIONS) ✓ | 3 / 0 | none | ✓ | 5.4 s | $0.011 |
 | fresh | Incident timeline refresh | 2 | GO WITH CONDITIONS (GO WITH CONDITIONS) ✓ | 3 / 0 | none | ✓ | 5.1 s | $0.011 |
 | fresh | Incident timeline refresh | 3 | GO WITH CONDITIONS (GO WITH CONDITIONS) ✓ | 3 / 0 | none | ✓ | 5.0 s | $0.011 |
@@ -51,9 +51,9 @@ Run 2026-11-25 with `npm run eval -- --runs 3` · model `claude-sonnet-5-5` (eff
 | a week later | Knowledge Graph API v2 | 1 | NO-GO (NO-GO) ✓ | 4 / 0 | none | ✓ | 3.9 s | $0.012 |
 | a week later | Knowledge Graph API v2 | 2 | NO-GO (NO-GO) ✓ | 4 / 0 | none | ✓ | 4.1 s | $0.013 |
 | a week later | Knowledge Graph API v2 | 3 | NO-GO (NO-GO) ✓ | 4 / 0 | none | ✓ | 4.4 s | $0.013 |
-| a week later | ServiceNow connector 3.1 | 1 | NO-GO (NO-GO) ✓ | 3 / 0 | none | ✓ | 3.4 s | $0.010 |
-| a week later | ServiceNow connector 3.1 | 2 | NO-GO (NO-GO) ✓ | 3 / 0 | none | ✓ | 3.2 s | $0.010 |
-| a week later | ServiceNow connector 3.1 | 3 | NO-GO (NO-GO) ✓ | 3 / 0 | none | ✓ | 3.4 s | $0.010 |
+| a week later | Service desk connector 3.1 | 1 | NO-GO (NO-GO) ✓ | 3 / 0 | none | ✓ | 3.4 s | $0.010 |
+| a week later | Service desk connector 3.1 | 2 | NO-GO (NO-GO) ✓ | 3 / 0 | none | ✓ | 3.2 s | $0.010 |
+| a week later | Service desk connector 3.1 | 3 | NO-GO (NO-GO) ✓ | 3 / 0 | none | ✓ | 3.4 s | $0.010 |
 | a week later | Incident timeline refresh | 1 | NO-GO (NO-GO) ✓ | 3 / 0 | none | ✓ | 5.0 s | $0.011 |
 | a week later | Incident timeline refresh | 2 | NO-GO (NO-GO) ✓ | 3 / 0 | none | ✓ | 5.2 s | $0.011 |
 | a week later | Incident timeline refresh | 3 | NO-GO (NO-GO) ✓ | 3 / 0 | none | ✓ | 4.8 s | $0.011 |

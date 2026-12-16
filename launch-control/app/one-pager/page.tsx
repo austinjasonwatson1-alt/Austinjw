@@ -43,20 +43,20 @@ export default function OnePager() {
           <h2>What it does</h2>
           <ul>
             <li>
-              <strong>Scores every launch against its readiness gates</strong> (10 for Tier 1, 7 for Tier 2, 3 for Tier 3). A
-              gate is at risk if a ticket is blocked, overdue, due after go/no-go, or missing entirely.
+              <strong>Scores every launch against its readiness gates.</strong> Each gate has an owner, a time limit and a
+              one-line how-to; a gate is at risk if a ticket is blocked, overdue or missing, and tickets open too long are flagged.
             </li>
             <li>
-              <strong>Writes the go/no-go brief:</strong> Claude with read-only tools reads the tracker and returns a
-              recommendation, blocking risks with owners and issue IDs, and a three-line exec update.
+              <strong>Writes the go/no-go brief:</strong> Claude with read-only tools returns a recommendation, risks with owners
+              and an exec update. If Claude is down, the rules write a plain brief.
             </li>
             <li>
-              <strong>Closes the loop:</strong> drafts a risk alert to each owner, posts the go/no-go decision to leadership
-              as a status update, and keeps the data clean enough to report from the tool without cleanup. A person
-              confirms every change.
+              <strong>Docs and Servicing hear early:</strong> when work moves to review or early access, a docs outline and a
+              Servicing heads-up are drafted automatically; a catch-up note covers features that shipped without one.
             </li>
             <li>
-              <strong>Never stalls:</strong> the readiness rules still write a plain brief if Claude or the tracker is unavailable.
+              <strong>Closes the loop, with clear limits on AI:</strong> alerts owners, records the decision and cleans the data.
+              Each automation is read-only, a draft for approval, or (only for low-risk ticket fields) acts on its own.
             </li>
           </ul>
         </section>
@@ -86,8 +86,8 @@ export default function OnePager() {
         <section className={s.sec}>
           <h2>Built like a launch</h2>
           <ul>
-            <li>PRD, six milestones and the build&apos;s own readiness gates tracked in Linear; the build shows on its own calendar.</li>
-            <li>Every product and technical decision logged in one line with its reason.</li>
+            <li>PRD, milestones and the build&apos;s own readiness gates tracked in Linear; updated after interview feedback.</li>
+            <li>Every decision logged with its reason. Asks engineering for two ticket fields and no new meetings.</li>
             <li>Guardrails: secrets server-side, AI output treated as untrusted, passcode and rate limit, every external call with a timeout and visible fallback.</li>
           </ul>
         </section>

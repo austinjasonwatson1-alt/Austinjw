@@ -80,7 +80,7 @@ export interface AlertProps {
 function RiskAlerts({ a, launchId }: { a: AlertProps; launchId: string }) {
   const n = a.noTicketGates.length;
   return (
-    <div className={cx('alertbox')}>
+    <div className={cx('alertbox')} data-tour="alerts">
       <h3>Risk alerts</h3>
       <ReviewList
         key={launchId}
@@ -124,7 +124,7 @@ export default function GatesPanel({
   const L = info.launch;
   const notice = docsNotice(L, asOf);
   return (
-    <div className={cx('panel')}>
+    <div className={cx('panel')} id="gates" data-tour="gates">
       <div className={cx('lhead')}>
         <div>
           <h2>
@@ -187,18 +187,19 @@ export default function GatesPanel({
                 {g.done}/{g.issues.length}
               </span>
             </summary>
-            <p className={cx('sop')}>
+            <div className={cx('sopLine')}>
               <span>
                 <b>Owner</b> {g.gate.owner}
               </span>
               <span className={g.overLimit ? cx('amberText') : undefined}>
-                <b>Time limit</b> {g.gate.limitDays} days per ticket
+                <b>Limit</b> {g.gate.limitDays} days per ticket
                 {g.overLimit && ` · over: ${g.overIssues.map((i) => i.id).join(', ')}`}
               </span>
-              <span>
-                <b>How to complete</b> {g.gate.sop}
-              </span>
-            </p>
+              <details className={cx('sopHow')}>
+                <summary>How to complete</summary>
+                <p>{g.gate.sop}</p>
+              </details>
+            </div>
             {g.issues.length ? (
               <ul>
                 {g.issues.map((i) => (

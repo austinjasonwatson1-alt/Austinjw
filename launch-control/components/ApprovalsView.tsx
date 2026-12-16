@@ -22,6 +22,7 @@ export default function ApprovalsView({
     <>
       <section className={cx('band')}>
         <div className={cx('wrap')}>
+          <h1 className={cx('srOnly')}>Approvals: drafts waiting for a PM</h1>
           <p className={cx('step')}>
             <b>1</b> Waiting for approval
           </p>

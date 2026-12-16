@@ -47,7 +47,7 @@ export default function DecisionBar({ d }: { d: DecisionProps }) {
   const update = picked ? d.preview(picked, note) : null;
 
   return (
-    <div className={cx('decision')}>
+    <div className={cx('decision')} data-tour="decision">
       <h3>Decision</h3>
       <p className={cx('dsub')}>
         The call is a person&apos;s to make. The readiness rules suggest <strong>{DECISION_LABEL[d.suggested]}</strong>.

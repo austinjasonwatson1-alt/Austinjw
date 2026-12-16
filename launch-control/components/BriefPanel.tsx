@@ -124,7 +124,7 @@ export default function BriefPanel({
   };
 
   return (
-    <aside className={cx('panel', 'brief')} aria-live="polite">
+    <aside className={cx('panel', 'brief')} aria-live="polite" id="brief" data-tour="brief">
       <h2>Go/no-go brief</h2>
       <div className={cx('src')}>
         {brief.kind === 'ai' ? (

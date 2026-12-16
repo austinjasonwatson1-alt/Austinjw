@@ -30,6 +30,8 @@ Launch Control reads the tracker, scores every launch against its readiness gate
 | **Tracker data quality** | Flags open tickets with no owner, no due date, no update in 14+ days, or no launch. Demo: auto-fix. Linear: review the proposed fixes, then apply the ticked ones. |
 | **Manual work removed** | A log of what was automated and an estimate of minutes saved (45 min per readiness sweep, 3 min per ticket fix). |
 | **Live or sample data** | One switch. Demo data is the default so the app always works. |
+| **Guided tour and phone layout** | A 60-second tour (9 steps, Esc to close) for people who open the link alone. On a phone a sticky bar jumps to Gates, Brief, Data quality and KPIs. Clicks (status changes, drafts, approvals, decisions) are kept for the browser session, until Reset. |
+| **Daily refresh** | A Vercel cron job (`/api/cron/daily`, 10:00 UTC) re-dates the seeded Linear sample data to today and pre-generates the saved Claude briefs, so the link looks right every morning without anyone running a script. |
 
 ## How it works
 
@@ -115,7 +117,7 @@ A launch is a team project with a `Tier 1/2/3` project label and a target date t
 
 ## Deploy (Vercel)
 
-Import the repo, set **Root Directory** to `launch-control`, and add the four environment variables. Set `DEMO_PASSCODE` before sharing the URL. Then run the smoke test against the production URL.
+Import the repo, set **Root Directory** to `launch-control`, and add the environment variables from `.env.example`. `CRON_SECRET` (any long random string) turns on the daily refresh in `vercel.json`; without it the cron route returns 401 and does nothing. Set `DEMO_PASSCODE` before sharing the URL. Then run the smoke test against the production URL.
 
 ## Project docs
 
