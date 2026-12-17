@@ -98,7 +98,7 @@ export function Practice({ onExit }: { onExit: () => void }) {
           <h2>Level</h2>
           <div className="seg">
             {(Object.keys(CONFIG.levels) as LevelKey[]).map((k) => (
-              <button key={k} className={setup.level === k ? 'on' : ''} onClick={() => set('level', k)}>
+              <button key={k} className={setup.level === k ? 'on' : ''} aria-pressed={setup.level === k} onClick={() => set('level', k)}>
                 {CONFIG.levels[k].label}
               </button>
             ))}
@@ -119,7 +119,7 @@ export function Practice({ onExit }: { onExit: () => void }) {
           />
           <div className="quick">
             {[CONFIG.levels[setup.level].xpDistanceYd, 30, 40, 45, 50, 55, 60, 65, 70].map((d) => (
-              <button key={d} className={setup.distanceYd === d ? 'on' : ''} onClick={() => set('distanceYd', d)}>
+              <button key={d} className={setup.distanceYd === d ? 'on' : ''} aria-pressed={setup.distanceYd === d} onClick={() => set('distanceYd', d)}>
                 {d === CONFIG.levels[setup.level].xpDistanceYd ? `PAT ${d}` : d}
               </button>
             ))}
@@ -128,7 +128,7 @@ export function Practice({ onExit }: { onExit: () => void }) {
           <h2>Hash</h2>
           <div className="seg">
             {(['L', 'M', 'R'] as Hash[]).map((h) => (
-              <button key={h} className={setup.hash === h ? 'on' : ''} onClick={() => set('hash', h)}>
+              <button key={h} className={setup.hash === h ? 'on' : ''} aria-pressed={setup.hash === h} onClick={() => set('hash', h)}>
                 {h === 'L' ? 'Left' : h === 'M' ? 'Middle' : 'Right'}
               </button>
             ))}
@@ -148,7 +148,9 @@ export function Practice({ onExit }: { onExit: () => void }) {
                 <button
                   key={d.deg}
                   title={d.label}
+                  aria-label={`Wind ${d.label.toLowerCase()}`}
                   className={`rose-btn ${setup.windToDeg === d.deg ? 'on' : ''}`}
+                  aria-pressed={setup.windToDeg === d.deg}
                   style={{ left: `${50 + Math.sin(a) * 38}%`, top: `${50 - Math.cos(a) * 38}%`, transform: `translate(-50%,-50%) rotate(${d.deg}deg)` }}
                   onClick={() => set('windToDeg', d.deg)}
                 >

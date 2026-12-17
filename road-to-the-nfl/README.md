@@ -74,7 +74,7 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
 - **A living league:** every team has a named kicker with his own season. The League tab shows leaderboards and the
   award races (All-State, All-Conference, All-American, the national award, Pro Bowl, All-Pro), which you win by
   finishing at the top, not by hitting a fixed number. College adds a draft board.
-- **Kickoffs that matter:** an onside kick when you trail late (stop the power meter in the green band), and your call
+- **Kickoffs that matter:** an onside kick when you trail late (stop the power meter in the marked band), and your call
   on a late kickoff with the game close: deep for the touchback, the corner to pin them, or a safe squib.
 - **Career report:** Career stats → Copy career report gives your real numbers as text, for tuning.
 - **Transfer portal:** in any college offseason before your senior year, enter the portal for offers based on your
@@ -99,6 +99,12 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
 - **Phones:** a bottom tab bar (Home, Schedule, Skills, Practice, More), 44-pixel tap targets, a kick camera framed
   for a phone held upright with Set aim under your thumb, and tap wording in the tutorial from the first kick.
 - **Safety nets:** Undo on the Skills tab until you leave it, and copying or deleting a save sits behind Manage.
+- **Accessibility:** start-screen settings for Motion (Reduced turns off camera shake, the slow-motion push-in, the
+  skycam sweep, fireworks, confetti and crowd flashes; it follows your system setting by default) and Meter colours
+  (Colour-blind uses blue for the sweet spot and orange for danger). The sweet spot always has brackets and the
+  overdrive zone is hatched, so neither depends on colour. Screen readers hear the situation, each step and the call;
+  toggles, meters and the game ticker are labelled, focus is always visible, and text is at least 12px. Checked with
+  axe-core on every screen.
 - **Saving:** three slots in browser storage, saved after every game and decision. Older saves pick up new features.
 
 ## Layout

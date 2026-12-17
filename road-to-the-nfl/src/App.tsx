@@ -149,10 +149,10 @@ function CreateKicker({ slot, onBack, onCreate }: { slot: number; onBack: () => 
         <input id="ctown" value={hometown} onChange={(e) => setHometown(e.target.value)} placeholder="Where you grew up" maxLength={28} />
         <label htmlFor="cschool">High school</label>
         <input id="cschool" value={school} onChange={(e) => setSchool(e.target.value)} placeholder="e.g. Lakeview High" maxLength={28} />
-        <label>Kicking foot</label>
-        <div className="seg">
+        <label id="cfoot">Kicking foot</label>
+        <div className="seg" role="group" aria-labelledby="cfoot">
           {(['R', 'L'] as const).map((f) => (
-            <button type="button" key={f} className={foot === f ? 'on' : ''} onClick={() => setFoot(f)}>
+            <button type="button" key={f} className={foot === f ? 'on' : ''} aria-pressed={foot === f} onClick={() => setFoot(f)}>
               {f === 'R' ? 'Right' : 'Left'}
             </button>
           ))}
@@ -238,7 +238,7 @@ function ImportSave({ used, onImported }: { used: number[]; onImported: () => vo
       <textarea id="importcode" className="code-box" value={code} onChange={(e) => { setCode(e.target.value); setConfirm(false); }} placeholder="RTN1:..." />
       <div className="seg">
         {SLOTS.map((s) => (
-          <button key={s} type="button" className={slot === s ? 'on' : ''} onClick={() => { setSlot(s); setConfirm(false); }}>
+          <button key={s} type="button" className={slot === s ? 'on' : ''} aria-pressed={slot === s} onClick={() => { setSlot(s); setConfirm(false); }}>
             Slot {s}
             {used.includes(s) ? ' (used)' : ''}
           </button>
@@ -266,22 +266,22 @@ function Settings() {
   return (
     <div className="settings">
       <div className="settings-row">
-        <span className="settings-l">Difficulty</span>
-        <div className="seg">
+        <span className="settings-l" id="set-diff">Difficulty</span>
+        <div className="seg" role="group" aria-labelledby="set-diff">
           {(['easy', 'normal', 'hard'] as Difficulty[]).map((d) => (
-            <button key={d} className={st.difficulty === d ? 'on' : ''} onClick={() => set(d)}>
+            <button key={d} className={st.difficulty === d ? 'on' : ''} aria-pressed={st.difficulty === d} onClick={() => set(d)}>
               {CONFIG.difficulty[d].label}
             </button>
           ))}
         </div>
       </div>
       <div className="settings-row" style={{ marginTop: 8 }}>
-        <span className="settings-l">Graphics</span>
-        <div className="seg">
+        <span className="settings-l" id="set-gfx">Graphics</span>
+        <div className="seg" role="group" aria-labelledby="set-gfx">
           {(['3d', 'classic'] as const).map((g) => (
             <button
               key={g}
-              className={st.graphics === g ? 'on' : ''}
+              className={st.graphics === g ? 'on' : ''} aria-pressed={st.graphics === g}
               onClick={() => {
                 writeSettings({ graphics: g });
                 setSt({ ...st, graphics: g });
@@ -293,12 +293,50 @@ function Settings() {
         </div>
       </div>
       <div className="settings-row" style={{ marginTop: 8 }}>
-        <span className="settings-l">Spoken commentary</span>
-        <div className="seg">
+        <span className="settings-l" id="set-motion">Motion</span>
+        <div className="seg" role="group" aria-labelledby="set-motion">
+          {(['full', 'reduced'] as const).map((m) => (
+            <button
+              key={m}
+              className={st.motion === m ? 'on' : ''}
+              aria-pressed={st.motion === m}
+              title={m === 'reduced' ? 'No camera shake, slow-motion push-in, skycam sweep, fireworks, confetti or crowd flashes' : undefined}
+              onClick={() => {
+                writeSettings({ motion: m });
+                setSt({ ...st, motion: m });
+              }}
+            >
+              {m === 'full' ? 'Full' : 'Reduced'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="settings-row" style={{ marginTop: 8 }}>
+        <span className="settings-l" id="set-meters">Meter colours</span>
+        <div className="seg" role="group" aria-labelledby="set-meters">
+          {(['standard', 'colorblind'] as const).map((m) => (
+            <button
+              key={m}
+              className={st.meters === m ? 'on' : ''}
+              aria-pressed={st.meters === m}
+              title={m === 'colorblind' ? 'Blue for the sweet spot, orange for danger, instead of green and red' : undefined}
+              onClick={() => {
+                writeSettings({ meters: m });
+                setSt({ ...st, meters: m });
+              }}
+            >
+              {m === 'standard' ? 'Standard' : 'Colour-blind'}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="settings-row" style={{ marginTop: 8 }}>
+        <span className="settings-l" id="set-voice">Spoken commentary</span>
+        <div className="seg" role="group" aria-labelledby="set-voice">
           {([true, false] as const).map((v) => (
             <button
               key={String(v)}
-              className={st.voice === v ? 'on' : ''}
+              className={st.voice === v ? 'on' : ''} aria-pressed={st.voice === v}
               onClick={() => {
                 writeSettings({ voice: v });
                 setSt({ ...st, voice: v });

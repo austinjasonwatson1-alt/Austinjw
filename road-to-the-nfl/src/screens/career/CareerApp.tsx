@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { sound } from '../../audio/sound';
 import { CONFIG } from '../../config';
 import {
@@ -26,7 +26,10 @@ import {
   toggleAutoXp,
   tryoutKicks,
 } from '../../career/career';
-import { accentFor } from '../../career/look';
+import { accentFor, inkOn } from '../../career/look';
+
+/** Light team colours get darkened behind the white header text. */
+const teamShade = (hex: string) => (inkOn(hex) === '#ffffff' ? hex : `color-mix(in srgb, ${hex} 50%, #000)`);
 import { playoffRace, sorted } from '../../career/standings';
 import { bookName, type RecordBook } from '../../career/records';
 import { addLegacy, blankCounters, readSettings, TRAITS } from '../../career/story';
@@ -59,6 +62,22 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [saved, setSaved] = useState(true);
   const [more, setMore] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const firstTab = useRef(true);
+  // A new tab moves keyboard and screen-reader focus to its content.
+  useEffect(() => {
+    if (firstTab.current) {
+      firstTab.current = false;
+      return;
+    }
+    mainRef.current?.focus({ preventScroll: true });
+  }, [tab]);
+  useEffect(() => {
+    if (!more) return;
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setMore(false);
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [more]);
 
   // Autosave on every change (games, spending, decisions).
   useEffect(() => {
@@ -107,7 +126,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
   ];
   const inMore = !PHONE.some((p) => p.k === tab);
   return (
-    <div className="screen career" style={{ '--accent': accent, '--team': c.team?.primary ?? '#1a2340' } as CSSProperties}>
+    <div className="screen career" style={{ '--accent': accent, '--team': teamShade(c.team?.primary ?? '#1a2340') } as CSSProperties}>
       <header className="c-head">
         <div className="c-head-inner">
           <button className="link" onClick={onMenu}>
@@ -137,7 +156,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
         </nav>
       </header>
 
-      <main className="c-main">
+      <section className="c-main" ref={mainRef} tabIndex={-1} aria-label={tabs.find(([k]) => k === tab)?.[1].replace(/ · \d+$/, '')}>
         {!saved && <p className="note warn">Saving is blocked in this browser window, so this career will not be kept after you close it.</p>}
         {tab === 'home' && <Home c={c} setC={setC} setOverlay={setOverlay} goSkills={() => setTab('skills')} />}
         {tab === 'schedule' && <Schedule c={c} />}
@@ -148,7 +167,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
         {tab === 'business' && <Business c={c} setC={setC} />}
         {tab === 'stats' && <Stats c={c} />}
         {s && tab === 'home' && null}
-      </main>
+      </section>
 
       {more && <div className="more-scrim" onClick={() => setMore(false)} />}
       {more && (
@@ -156,7 +175,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
           {tabs
             .filter(([k]) => !PHONE.some((p) => p.k === k))
             .map(([k, l]) => (
-              <button key={k} role="menuitem" className={tab === k ? 'on' : ''} onClick={() => go(k)}>
+              <button key={k} role="menuitem" autoFocus={k === tabs.filter(([x]) => !PHONE.some((p) => p.k === x))[0][0]} aria-current={tab === k ? 'page' : undefined} className={tab === k ? 'on' : ''} onClick={() => go(k)}>
                 {l}
               </button>
             ))}
@@ -306,7 +325,7 @@ function Chasing({ c }: { c: Career }) {
               {r.now.toLocaleString()} / {r.target.toLocaleString()}
             </span>
           </div>
-          <div className="rec-bar">
+          <div className="rec-bar" aria-hidden="true">
             <div style={{ width: `${Math.min(100, (r.now / r.target) * 100)}%` }} />
           </div>
         </div>
@@ -738,7 +757,7 @@ function Skills({ c, setC }: { c: Career; setC: (c: Career) => void }) {
               <div className="trait-effect">{t.effect}</div>
               <div className="note">{have ? 'Unlocked' : `${t.goal} · ${Math.min(now, goal)}/${goal}`}</div>
               {!have && (
-                <div className="rec-bar">
+                <div className="rec-bar" aria-hidden="true">
                   <div style={{ width: `${Math.min(100, (now / goal) * 100)}%` }} />
                 </div>
               )}
@@ -1180,7 +1199,7 @@ function BookView({ b }: { b: RecordBook }) {
                 <span className="rec-label">{e.label}</span>
                 <span className="rec-val">{e.brokenYear ? `${e.mine} · record since ${e.brokenYear}` : `${e.mine} / ${e.value}`}</span>
               </div>
-              <div className="rec-bar">
+              <div className="rec-bar" aria-hidden="true">
                 <div style={{ width: `${pct}%` }} />
               </div>
               <div className="note rec-holder">
@@ -1253,7 +1272,7 @@ function LeagueView({ c }: { c: Career }) {
               ['pts', 'Points'],
             ] as const
           ).map(([k, l]) => (
-            <button key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>
+            <button key={k} className={sort === k ? 'on' : ''} aria-pressed={sort === k} onClick={() => setSort(k)}>
               {l}
             </button>
           ))}

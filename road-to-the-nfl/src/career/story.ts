@@ -273,13 +273,25 @@ export interface Settings {
   tutorialDone: boolean;
   graphics: '3d' | 'classic';
   voice: boolean; // spoken commentary
+  motion: 'full' | 'reduced'; // camera shake, slow-motion push-in, fireworks, confetti, crowd flashes
+  meters: 'standard' | 'colorblind'; // meter colours that don't rely on red vs green
 }
+
+function osReducedMotion(): boolean {
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+const defaults = (): Settings => ({ difficulty: 'normal', tutorialDone: false, graphics: '3d', voice: true, motion: osReducedMotion() ? 'reduced' : 'full', meters: 'standard' });
 
 export function readSettings(): Settings {
   try {
-    return { difficulty: 'normal', tutorialDone: false, graphics: '3d', voice: true, ...(JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Partial<Settings>) };
+    return { ...defaults(), ...(JSON.parse(localStorage.getItem(SETTINGS) ?? '{}') as Partial<Settings>) };
   } catch {
-    return { difficulty: 'normal', tutorialDone: false, graphics: '3d', voice: true };
+    return defaults();
   }
 }
 
@@ -288,6 +300,17 @@ export function writeSettings(s: Partial<Settings>) {
     localStorage.setItem(SETTINGS, JSON.stringify({ ...readSettings(), ...s }));
   } catch {
     /* storage blocked */
+  }
+  applyPageSettings();
+}
+
+/** Page-wide classes for the settings that CSS needs to see. */
+export function applyPageSettings() {
+  try {
+    const st = readSettings();
+    document.documentElement.classList.toggle('reduce-motion', st.motion === 'reduced');
+  } catch {
+    /* no document (tests) */
   }
 }
 

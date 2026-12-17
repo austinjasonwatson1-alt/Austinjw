@@ -38,3 +38,17 @@ export function oppKitFor(team: Team): Kit {
   // Road whites against the home team.
   return { jersey: '#ececf0', trim: team.primary, pants: '#d8d8d8', socks: team.primary, helmet: team.primary };
 }
+
+/** Text colour that stays readable on a team's colour: white on dark colours, near-black on light ones. */
+export function inkOn(hex: string): string {
+  // WCAG relative luminance; pick whichever of white or near-black contrasts more.
+  const h = hex.replace('#', '');
+  const [r, g, b] = [0, 2, 4].map((i) => {
+    const c = parseInt(h.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const white = 1.05 / (L + 0.05);
+  const dark = (L + 0.05) / 0.0565;
+  return white >= dark ? '#ffffff' : '#111111';
+}

@@ -215,6 +215,9 @@ export function GameDay({ career, game, onFinish }: Props) {
 
   const header = (
     <div className="gd-head">
+      <h1 className="sr-only">
+        {game.label ?? `Week ${game.week}`}: {team.name} {game.home ? 'vs' : 'at'} {game.opp.name}
+      </h1>
       <ScoreBug us={team} them={game.opp} usScore={usScore} themScore={themScore} q={last?.q ?? 1} clock={last?.clock ?? (career.level === 'hs' ? '12:00' : '15:00')} home={game.home} />
       <div className="gd-meta">
         {game.label ?? `Week ${game.week}`} · {CONFIG.weather[game.weather].label}, {game.tempF}° · Wind {game.windMph} mph {game.windMph ? `(${describeWind(game.windMph, game.windToDeg).toLowerCase()})` : ''}
@@ -262,7 +265,7 @@ export function GameDay({ career, game, onFinish }: Props) {
         </div>
       ) : (
         <div className="ticker-wrap">
-          <div className="ticker" ref={tickerRef}>
+          <div className="ticker" ref={tickerRef} role="log" aria-label="Play by play" tabIndex={0}>
             {lines.map((l, i) => (
               <div key={i} className={`tk tk-${l.tone}`}>
                 <span className="tk-clock">
@@ -281,7 +284,7 @@ export function GameDay({ career, game, onFinish }: Props) {
               </div>
             )}
             {phase === 'koChoice' && koMoment && (
-              <div className="ask">
+              <div className="ask" role="group" aria-label="The special teams coach asks how to kick off">
                 <div className="ask-who">Special teams coach</div>
                 <div className="ask-q">"{koMoment.us === koMoment.them ? 'Tie game' : `Up ${koMoment.us - koMoment.them}`}, {koMoment.clock} left. How do you want to kick it?"</div>
                 <p className="note">
@@ -292,6 +295,7 @@ export function GameDay({ career, game, onFinish }: Props) {
                     <button
                       key={t}
                       className={t === 'deep' ? 'primary' : 'ghost'}
+                      autoFocus={t === 'deep'}
                       onClick={() => {
                         setKoType(t);
                         setPhase('kickoff');
@@ -315,7 +319,7 @@ export function GameDay({ career, game, onFinish }: Props) {
               </div>
             )}
             {phase === 'ask' && ask && (
-              <div className="ask">
+              <div className="ask" role="group" aria-label="The coach asks if you can make it">
                 <div className="ask-who">Coach</div>
                 <div className="ask-q">
                   "{ask.distance} yards. That's past where I'd normally send you. Can you make it?"
@@ -326,6 +330,7 @@ export function GameDay({ career, game, onFinish }: Props) {
                 <div className="btn-row">
                   <button
                     className="primary"
+                    autoFocus
                     onClick={() => {
                       const step = sim.answerAsk(true);
                       if (step.line) setLines((l) => [...l, step.line!]);
@@ -498,7 +503,7 @@ export function PointBar({ points, from }: { points: number; from?: number }) {
   const start = from !== undefined && Math.floor(from) === Math.floor(points) ? Math.max(0, from - Math.floor(from)) : 0;
   return (
     <div className="ptbar" title="Progress toward your next skill point">
-      <div className="ptbar-track">
+      <div className="ptbar-track" aria-hidden="true">
         <div className="ptbar-old" style={{ width: `${start * 100}%` }} />
         <div className="ptbar-new" style={{ left: `${start * 100}%`, width: `${Math.max(0, frac - start) * 100}%` }} />
       </div>
@@ -511,7 +516,7 @@ export function TrustMeter({ value, before }: { value: number; before?: number }
   const d = before === undefined ? 0 : Math.round(value - before);
   return (
     <div className="trust">
-      <div className="trust-bar">
+      <div className="trust-bar" aria-hidden="true">
         <div className="trust-fill" style={{ width: `${value}%` }} />
         {before !== undefined && <div className="trust-before" style={{ left: `${before}%` }} />}
       </div>

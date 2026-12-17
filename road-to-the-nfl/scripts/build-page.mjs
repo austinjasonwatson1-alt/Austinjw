@@ -26,7 +26,7 @@ const page = `<meta charset="utf-8">
 html, body { height: 100%; }
 ${css}
 </style>
-<div id="root"></div>
+<main id="root"></main>
 <script type="module">
 ${js}
 </script>

@@ -687,14 +687,15 @@ export function KickScene(props: Props) {
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const shake = t < s.shakeUntil ? (s.shakeUntil - t) / CONFIG.presentation.shakeOnContactS : 0;
+      const reduced = settings.motion === 'reduced';
+      const shake = !reduced && t < s.shakeUntil ? (s.shakeUntil - t) / CONFIG.presentation.shakeOnContactS : 0;
       const slow =
-        s.result && s.result.slowMo && s.slowBlend > 0 && s.result.crossXFt !== null
+        !reduced && s.result && s.result.slowMo && s.slowBlend > 0 && s.result.crossXFt !== null
           ? { blend: s.slowBlend, focus: { x: s.result.crossXFt, y: goalPlaneY(su.distanceYd), z: s.result.crossZFt ?? 12 }, ball }
           : undefined;
       let cam = replayCam && s.result ? buildReplayCamera(w, h, su, ball, s.result.crossXFt ?? 0, scene3d ? seed % 3 : 0) : buildCamera(w, h, su, s.lookBoost, shake, t, slow);
       // Game kicks open on a skycam that sweeps down behind the kicker (3D only).
-      if (scene3d && cb.current.mode === 'game' && !replayCam) {
+      if (scene3d && cb.current.mode === 'game' && !replayCam && !reduced) {
         // Advance by frame time, so a slow first frame can't swallow the move.
         if (introT.current < 1) {
           cam = blendCameras(buildSkyCamera(w, h, su), cam, introT.current);
@@ -728,6 +729,8 @@ export function KickScene(props: Props) {
         oppKit: cb.current.oppKit,
         kickerNumber: cb.current.kickerNumber,
         leftFoot: !!props.leftFoot,
+        reduced,
+        colorblind: settings.meters === 'colorblind',
         kickerName: kickerName,
         pressure: cb.current.eff,
         celebrateT: s.celebrateAt === null ? null : t - s.celebrateAt,
@@ -797,14 +800,14 @@ export function KickScene(props: Props) {
         : 'Read the wind · ← → or mouse to aim · ↑ ↓ high or low · SPACE / click to set'
       : ui.phase === 'power'
         ? ko?.type === 'onside'
-          ? `Soft touch: ${touch ? 'tap' : 'SPACE'} inside the green band so it goes just past ten yards`
+          ? `Soft touch: ${touch ? 'tap' : 'SPACE'} inside the marked band so it goes just past ten yards`
           : touch
             ? 'Tap to stop near the white line'
             : 'SPACE to stop near the top · past the line = more leg, smaller sweet spot'
         : ui.phase === 'accuracy'
           ? touch
-            ? 'Tap in the green'
-            : 'SPACE in the green'
+            ? 'Tap in the bracketed sweet spot'
+            : 'SPACE in the bracketed sweet spot'
           : '';
   const koInfo = ui.result?.ko ?? null;
   const baseCall = ui.called && ui.result ? (koInfo ? { big: koInfo.call, good: koInfo.good } : callText(ui.result)) : null;
@@ -817,10 +820,33 @@ export function KickScene(props: Props) {
   const recordCall = ui.called && ui.result && isRecord(ui.result) && recordHit ? `New ${recordHit.scope} record · ${setup.distanceYd} yards` : null;
   const level = CONFIG.levels[setup.level];
 
+  // What a screen reader hears: the situation, each step, and the call.
+  const title = props.cardTitle ?? (ko ? 'Kickoff' : `${setup.distanceYd}-yard field goal`);
+  const windWords = setup.windMph < 1 ? 'no wind' : `wind ${windRead} miles per hour, ${describeWind(setup.windMph, setup.windToDeg).toLowerCase()}`;
+  const situation = `${title}${ko ? '' : `, ${HASH_LABEL[setup.hash].toLowerCase()}`}, ${windWords}.`;
+  const press = touch ? 'Tap' : 'Press Space';
+  const spoken =
+    ui.phase === 'aim'
+      ? `${situation} ${touch ? 'Drag to aim, then tap Set aim.' : 'Left and right arrows aim, up and down pick a high or low kick, Space sets the aim.'}`
+      : ui.phase === 'power'
+        ? `Power meter running. ${press} to stop it near the white line.`
+        : ui.phase === 'accuracy'
+          ? `Power ${Math.round((rt.current.powerLocked ?? 0) * 100)}. Accuracy meter running. ${press} with the marker in the centre.`
+          : call && ui.result
+            ? `${call.big}. ${recordCall ? recordCall + '. ' : ''}${koInfo ? koInfo.sub : detailText(ui.result, setup, !!props.leftFoot)}.${mode === 'game' ? ` ${press === 'Tap' ? 'Tap' : 'Press Space'} to continue.` : ''}`
+            : ui.phase === 'flight'
+              ? 'The kick is away.'
+              : '';
+
   return (
     <div className={`scene ${ui.slow ? 'slowmo' : ''} ${tutorial && !ko && ui.phase !== 'result' ? 'tut' : ''} ${touch ? 'touch' : ''}`} ref={wrapRef} style={{ '--accent': accent } as CSSProperties}>
+      <div className="sr-only" aria-live="polite" aria-atomic="true">
+        {spoken}
+      </div>
       <canvas
         ref={canvasRef}
+        role="img"
+        aria-label={`Kick view. ${situation}`}
         className="scene-canvas"
         onPointerMove={onPointerMove}
         onPointerDown={(e) => {
@@ -861,7 +887,7 @@ export function KickScene(props: Props) {
         </div>
       )}
 
-      <div className="steps">
+      <div className="steps" aria-hidden="true">
         {steps.map((s, i) => (
           <div key={s.key} className={`step ${i === stepIdx ? 'on' : ''} ${i < stepIdx ? 'done' : ''}`}>
             {s.label}
@@ -869,7 +895,7 @@ export function KickScene(props: Props) {
         ))}
       </div>
 
-      <div className="wind">
+      <div className="wind" role="img" aria-label={setup.windMph < 1 ? 'No wind' : `Wind ${windRead} miles per hour, ${describeWind(setup.windMph, setup.windToDeg)}`}>
         <div className="wind-dial">
           <div className="wind-arrow" style={{ transform: `rotate(${setup.windToDeg}deg)`, opacity: setup.windMph < 1 ? 0.25 : 1 }}>
             <svg viewBox="0 0 40 40" width="100%" height="100%">
@@ -920,7 +946,7 @@ export function KickScene(props: Props) {
       {(ui.phase === 'aim' || ui.phase === 'power' || ui.phase === 'accuracy') && ko?.type !== 'onside' && (
         <div className={`traj ${ui.phase !== 'aim' ? 'locked' : ''}`}>
           {(['low', 'normal', 'high'] as Trajectory[]).map((t) => (
-            <button key={t} className={traj === t ? 'on' : ''} onClick={() => setTrajectory(t)} title={t === 'high' ? 'Clears the rush, hangs in the wind, a little shorter' : t === 'low' ? 'Cuts through the wind, easier to block' : 'Full distance'}>
+            <button key={t} className={traj === t ? 'on' : ''} aria-pressed={traj === t} onClick={() => setTrajectory(t)} title={t === 'high' ? 'Clears the rush, hangs in the wind, a little shorter' : t === 'low' ? 'Cuts through the wind, easier to block' : 'Full distance'}>
               {t === 'low' ? '↓ Low' : t === 'high' ? '↑ High' : 'Normal'}
             </button>
           ))}
@@ -969,9 +995,9 @@ export function KickScene(props: Props) {
             {ui.phase === 'aim'
               ? `Read the wind on the dial and the flags on the uprights, then move the target to play it. ${touch ? 'Drag' : 'Use ← → or the mouse'}. Pick a kick: High clears the rush but drifts more; Low cuts through wind but can get blocked. ${touch ? 'Tap Set aim' : 'Press Space or click'} when you're lined up.`
               : ui.phase === 'power'
-                ? `The power meter climbs. ${touch ? 'Tap anywhere' : 'Press Space'} to stop it near the white line. Going past it adds distance but shrinks the green sweet spot on the next meter.`
+                ? `The power meter climbs. ${touch ? 'Tap anywhere' : 'Press Space'} to stop it near the white line. Going past it adds distance but shrinks the sweet spot on the next meter.`
                 : ui.phase === 'accuracy'
-                  ? `${touch ? 'Tap' : 'Press Space'} when the marker is in the green. Early or late hooks or slices the ball. Big moments make the meters faster and shakier.`
+                  ? `${touch ? 'Tap' : 'Press Space'} when the marker is inside the brackets. Early or late hooks or slices the ball. Big moments make the meters faster and shakier.`
                   : `Watch it fly. Close calls go to slow motion. ${touch ? 'Tap' : 'Space'} skips ahead.`}
           </div>
           <button
@@ -989,12 +1015,13 @@ export function KickScene(props: Props) {
       <button
         className="mute"
         title="Sound on/off (M)"
+        aria-label={muted ? 'Sound is off. Turn sound on' : 'Sound is on. Turn sound off'}
         onClick={() => {
           sound.start();
           setMuted(sound.toggleMute());
         }}
       >
-        {muted ? '🔇' : '🔊'}
+        <span aria-hidden="true">{muted ? '🔇' : '🔊'}</span>
       </button>
 
       {call && ui.result && !replaying && (

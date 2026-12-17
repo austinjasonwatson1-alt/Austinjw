@@ -753,7 +753,7 @@ export class Scene3D {
     // Camera flashes: more in big moments
     if (this.flashes && this.fanSpots.length) {
       const rate = 2 + v.pressure * 14 + (v.celebrateT !== null ? 60 : 0) + (v.phase === 'flight' ? 8 : 0);
-      const n = Math.min(80, Math.floor(rate));
+      const n = v.reduced ? 0 : Math.min(80, Math.floor(rate));
       const pos = this.flashes.geometry.getAttribute('position') as THREE.BufferAttribute;
       for (let i = 0; i < n; i++) {
         const s = this.fanSpots[Math.floor(this.rng.next() * this.fanSpots.length)];
