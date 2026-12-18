@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, 
 import { CONFIG } from '../config';
 import { Rng } from '../sim/rng';
 import { blendCameras, type Camera } from './camera';
-import { Scene3D } from './scene3d';
+import type { Scene3D } from './scene3d';
+import { preload3D, scene3DNow } from './scene3dLoader';
 import { voice } from '../audio/voice';
 import { sound } from '../audio/sound';
 import type { Kit } from './figures';
@@ -208,7 +209,20 @@ export function KickScene(props: Props) {
   // Difficulty shifts the ratings the kick uses.
   const kicker = useMemo(() => applyDifficulty(props.kicker, settings.difficulty), [props.kicker, settings.difficulty]);
   // 3D when the browser can do it and the player hasn't chosen Classic.
-  const scene3d = useMemo(() => (settings.graphics === 'classic' ? null : Scene3D.get()), [settings.graphics]);
+  const want3d = settings.graphics !== 'classic';
+  const [scene3d, setScene3d] = useState<Scene3D | null>(() => (want3d ? (scene3DNow() ?? null) : null));
+  const scene3dRef = useRef(scene3d);
+  scene3dRef.current = scene3d;
+  useEffect(() => {
+    if (!want3d || scene3d) return;
+    let live = true;
+    preload3D()
+      .then(() => live && setScene3d(scene3DNow() ?? null))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   const introT = useRef(0);
   const home = props.home ?? true;
   const venue: Venue = props.venue ?? { time: 'night', dome: false, snowField: setup.weather === 'snow' };
@@ -693,9 +707,10 @@ export function KickScene(props: Props) {
         !reduced && s.result && s.result.slowMo && s.slowBlend > 0 && s.result.crossXFt !== null
           ? { blend: s.slowBlend, focus: { x: s.result.crossXFt, y: goalPlaneY(su.distanceYd), z: s.result.crossZFt ?? 12 }, ball }
           : undefined;
-      let cam = replayCam && s.result ? buildReplayCamera(w, h, su, ball, s.result.crossXFt ?? 0, scene3d ? seed % 3 : 0) : buildCamera(w, h, su, s.lookBoost, shake, t, slow);
+      let cam = replayCam && s.result ? buildReplayCamera(w, h, su, ball, s.result.crossXFt ?? 0, scene3dRef.current ? seed % 3 : 0) : buildCamera(w, h, su, s.lookBoost, shake, t, slow);
       // Game kicks open on a skycam that sweeps down behind the kicker (3D only).
-      if (scene3d && cb.current.mode === 'game' && !replayCam && !reduced) {
+      const gl = scene3dRef.current;
+      if (gl && cb.current.mode === 'game' && !replayCam && !reduced) {
         // Advance by frame time, so a slow first frame can't swallow the move.
         if (introT.current < 1) {
           cam = blendCameras(buildSkyCamera(w, h, su), cam, introT.current);
@@ -729,6 +744,7 @@ export function KickScene(props: Props) {
         oppKit: cb.current.oppKit,
         kickerNumber: cb.current.kickerNumber,
         leftFoot: !!props.leftFoot,
+        home: cb.current.home,
         reduced,
         colorblind: settings.meters === 'colorblind',
         kickerName: kickerName,
@@ -752,8 +768,8 @@ export function KickScene(props: Props) {
         kickoff: cb.current.ko ? { targetY: cb.current.aimPlane.y, onside: cb.current.ko.type === 'onside' } : null,
         powerBand: cb.current.ko?.type === 'onside' ? (CONFIG.kickoff.onside.powerBand as [number, number]) : null,
       };
-      if (scene3d) {
-        scene3d.render(view, cam, w, h, sceneFigures(view));
+      if (gl) {
+        gl.render(view, cam, w, h, sceneFigures(view));
         drawOverlay(ctx, cam, w, h, view);
       } else drawScene(ctx, cam, w, h, view);
       if (s.slowBlend < 0.03 && !replayCam) drawMeters(ctx, w, h, view);

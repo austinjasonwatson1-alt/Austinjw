@@ -5,9 +5,11 @@ import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const out = process.argv[2] ?? 'dist/road-to-the-nfl.html';
-execSync('npx vite build --base=./', { stdio: 'inherit' });
+execSync('npx vite build --base=./', { stdio: 'inherit', env: { ...process.env, RTN_SINGLE: '1' } });
 const assets = readdirSync('dist/assets');
-const js = readFileSync(join('dist/assets', assets.find((f) => f.endsWith('.js'))), 'utf8');
+const scripts = assets.filter((f) => f.endsWith('.js'));
+if (scripts.length !== 1) throw new Error(`expected one script, found ${scripts.join(', ')}`);
+const js = readFileSync(join('dist/assets', scripts[0]), 'utf8');
 let css = readFileSync(join('dist/assets', assets.find((f) => f.endsWith('.css'))), 'utf8');
 // Inline the fonts as data URIs (woff2 only; every current browser reads it) so the page works offline.
 css = css.replace(/,\s*url\([^)]*\.woff\)\s*format\(["']?woff["']?\)/g, '');

@@ -1,0 +1,39 @@
+/* Focus rings, reduced motion, screen transitions. */
+
+/* A clear focus ring on everything you can reach with Tab */
+a:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[tabindex]:not([tabindex='-1']):focus-visible,
+.seg button:focus-visible,
+.tabbar button:focus-visible,
+.more-sheet button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+button:focus-visible {
+  outline-width: 3px;
+  box-shadow: 0 0 0 5px rgba(0, 0, 0, 0.6);
+}
+.c-main:focus {
+  outline: none;
+}
+/* Reduce motion: the setting, or the system preference */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ---------------------------------------------------------------------------
+   Screen and tab transitions (opacity only, so fixed-position children stay put) */
+@keyframes screenIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.screen, .tab-in { animation: screenIn 0.28s ease-out both; }
+.big-num { font-variant-numeric: tabular-nums; }

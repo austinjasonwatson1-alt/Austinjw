@@ -11,7 +11,7 @@ import { Rng } from '../sim/rng';
 import type { Camera } from './camera';
 import type { Kit, Pose } from './figures';
 import { goalPlaneY, kickSpotX, windVectorFtS, type Vec3 } from './physics';
-import type { SceneFigure, SceneView } from './render';
+import { crowdMood, type SceneFigure, type SceneView } from './render';
 
 const V = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -369,6 +369,9 @@ export class Scene3D {
   private flagTops: THREE.Vector3[] = [];
   private flashes: THREE.Points | null = null;
   private fanSpots: THREE.Vector3[] = [];
+  private crowd: THREE.InstancedMesh | null = null;
+  private fanSeed: number[] = [];
+  private crowdKey = '';
   private board: { mesh: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; text: string } | null = null;
   private rng = new Rng(5);
 
@@ -537,7 +540,10 @@ export class Scene3D {
     crowd.instanceMatrix.needsUpdate = true;
     if (crowd.instanceColor) crowd.instanceColor.needsUpdate = true;
     W.add(crowd);
+    this.crowd = crowd;
+    this.crowdKey = '';
     this.fanSpots = fans.map((f) => f.pos);
+    this.fanSeed = fans.map(() => r.next());
     // Camera flashes in the crowd
     const fg = new THREE.BufferGeometry();
     fg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(80 * 3), 3));
@@ -749,6 +755,27 @@ export class Scene3D {
       flag.rotateY(yaw);
       flag.rotateZ(-(1 - strength) * 1.35);
     });
+
+    // Crowd: on their feet for big kicks, jumping when it goes their way, sitting back down when not.
+    if (this.crowd && this.fanSpots.length) {
+      const mood = crowdMood(v);
+      const key = `${mood.stand.toFixed(2)}|${mood.bounce > 0 ? v.time.toFixed(2) : 0}`;
+      if (key !== this.crowdKey) {
+        this.crowdKey = key;
+        const m4 = new THREE.Matrix4();
+        const sc = new THREE.Matrix4();
+        for (let i = 0; i < this.fanSpots.length; i++) {
+          const seed = this.fanSeed[i];
+          const up = seed < mood.stand;
+          const p = this.fanSpots[i];
+          const hop = up ? Math.abs(Math.sin(v.time * 8 + seed * 40)) * 1.3 * mood.bounce : 0;
+          sc.makeScale(1, 1, up ? 1.45 : 1);
+          m4.makeTranslation(p.x, p.y, p.z + (up ? 0.55 : 0) + hop).multiply(sc);
+          this.crowd.setMatrixAt(i, m4);
+        }
+        this.crowd.instanceMatrix.needsUpdate = true;
+      }
+    }
 
     // Camera flashes: more in big moments
     if (this.flashes && this.fanSpots.length) {

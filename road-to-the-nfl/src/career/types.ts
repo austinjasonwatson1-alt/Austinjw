@@ -161,7 +161,7 @@ export interface Career {
   longest: number;
   unsignedWeeks: number;
   draftNote: string | null;
-  settings: { autoXp: boolean };
+  settings: { autoXp: boolean; bigOnly?: boolean };
   summary: CareerSummary | null;
   records?: RecordBook | null;
   collegeBooks?: RecordBook[]; // conference and college football (FBS) records

@@ -1,0 +1,294 @@
+/* Coach asks, press, traits, settings, legacy, league tab, business. */
+
+/* Coach asks, press, traits, settings, legacy */
+.ask {
+  margin-top: 10px;
+  padding: 18px;
+  background: var(--panel-solid);
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  animation: slam 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.ask-who {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.16em;
+  font-size: 12px;
+  color: var(--accent);
+}
+.ask-q {
+  font-family: var(--display);
+  font-size: 26px;
+  line-height: 1.15;
+  margin: 4px 0;
+}
+.press {
+  margin-top: 16px;
+}
+.press-q {
+  font-size: 17px;
+  font-style: italic;
+  margin: 8px 0 12px;
+}
+.press-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
+}
+.press-choices button {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  padding: 12px;
+  font-family: var(--body);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+}
+.press-choices button b {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 15px;
+  color: var(--accent);
+}
+.traits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.trait {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 12px;
+  opacity: 0.8;
+}
+.trait.have {
+  opacity: 1;
+  border-color: var(--accent);
+}
+.trait-name {
+  font-family: var(--display);
+  text-transform: uppercase;
+  font-size: 17px;
+}
+.trait-effect {
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 600;
+}
+.trait .note {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.nemesis {
+  margin-top: 14px;
+}
+.nemesis-name {
+  font-family: var(--display);
+  font-size: 24px;
+  text-transform: uppercase;
+}
+.settings,
+.legacy {
+  width: min(440px, 100%);
+  margin: 18px auto 0;
+  text-align: left;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.settings-l {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 12px;
+  color: var(--muted);
+}
+.settings .seg {
+  flex: 1;
+}
+.legacy-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-top: 8px;
+}
+.legacy-name {
+  font-family: var(--display);
+  font-size: 18px;
+}
+.legacy-row .note {
+  margin: 0;
+}
+.legacy-verdict {
+  font-family: var(--display);
+  text-transform: uppercase;
+  color: var(--accent);
+  font-size: 13px;
+  text-align: right;
+}
+@media (max-width: 700px) {
+  .scene .set-aim {
+    bottom: 290px;
+  }
+}
+
+/* League tab, report */
+.races {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+.race-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--muted);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.race-card.in {
+  border-top-color: var(--good);
+}
+.race-award {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 15px;
+}
+.race-rank {
+  font-family: var(--display);
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--accent);
+}
+.race-card .note {
+  margin: 0 0 8px;
+  font-size: 12px;
+}
+.race-leaders,
+.board {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.race-leaders span,
+.board span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.race-leaders li.me,
+.board li.me {
+  color: var(--accent);
+  font-weight: 700;
+}
+.lg-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.lg-controls .seg {
+  flex: 1 1 320px;
+}
+.lg-controls .toggle {
+  margin: 0;
+}
+.chip.tiny {
+  font-size: 12px;
+  padding: 1px 6px;
+  margin-left: 6px;
+}
+.report {
+  margin-bottom: 14px;
+}
+
+/* 3D scene canvas sits under the 2D overlay */
+.scene-gl {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Skill point progress, staff, endorsements */
+.ptbar {
+  margin: 6px 0 10px;
+}
+.ptbar-track {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.ptbar-old,
+.ptbar-new {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+.ptbar-old {
+  background: rgba(255, 255, 255, 0.35);
+}
+.ptbar-new {
+  background: var(--accent, #f5c542);
+  transition: width 0.9s ease-out;
+}
+.ptbar-l {
+  margin-top: 4px;
+  font-size: 12px;
+  opacity: 0.7;
+}
+.call-pts {
+  margin-top: 6px;
+  font-family: 'Oswald', sans-serif;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #ffe08a;
+}
+.staff-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+.staff-row.have .staff-name::after {
+  content: ' · on your staff';
+  color: var(--accent, #f5c542);
+  font-weight: 400;
+}
+.staff-name {
+  font-weight: 600;
+}
+.staff-act {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.staff-cost {
+  font-size: 12px;
+  opacity: 0.7;
+}

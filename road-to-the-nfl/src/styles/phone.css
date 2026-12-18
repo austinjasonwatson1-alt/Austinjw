@@ -1,0 +1,291 @@
+/* Phones and touch: tab bar, tap targets, upright kick layout, home cards. */
+
+/* ---------------------------------------------------------------------------
+   Phone layout: bottom tab bar and More sheet */
+.tabbar,
+.more-sheet,
+.more-scrim {
+  display: none;
+}
+@media (max-width: 700px) {
+  .c-head .tabs {
+    display: none;
+  }
+  .screen.career {
+    padding-bottom: calc(76px + env(safe-area-inset-bottom));
+  }
+  .tabbar {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    background: rgba(8, 12, 26, 0.97);
+    border-top: 1px solid var(--line);
+    padding-bottom: env(safe-area-inset-bottom);
+    backdrop-filter: blur(10px);
+  }
+  .tabbar button {
+    position: relative;
+    min-height: 58px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    background: none;
+    border: none;
+    border-top: 2px solid transparent;
+    color: var(--muted);
+    font-family: var(--display);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .tabbar button.on {
+    color: var(--accent);
+    border-top-color: var(--accent);
+  }
+  .tb-icon {
+    font-size: 19px;
+    line-height: 1;
+  }
+  .tb-badge {
+    position: absolute;
+    top: 5px;
+    left: calc(50% + 7px);
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--accent);
+    color: #111;
+    font-family: var(--body);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 18px;
+    letter-spacing: 0;
+  }
+  .more-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 38;
+    background: rgba(0, 0, 0, 0.5);
+  }
+  .more-sheet {
+    display: grid;
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: calc(66px + env(safe-area-inset-bottom));
+    z-index: 39;
+    gap: 2px;
+    padding: 6px;
+    background: var(--panel-solid);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5);
+    animation: sheetUp 0.18s ease-out both;
+  }
+  .more-sheet button {
+    min-height: 50px;
+    padding: 0 16px;
+    text-align: left;
+    background: none;
+    border: none;
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--display);
+    font-size: 16px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .more-sheet button.on {
+    color: var(--accent);
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .more-sheet button:last-child {
+    color: var(--muted);
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 8px 8px;
+  }
+  .home-grid .chasing {
+    order: 1;
+  }
+  .home-grid .news {
+    order: 2;
+  }
+}
+@keyframes sheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+/* Comfortable tap targets on touch screens */
+@media (pointer: coarse), (max-width: 700px) {
+  button.small,
+  .seg button,
+  .scene .traj button {
+    min-height: 44px;
+  }
+  .c-head .link,
+  .screen-head .link,
+  .import-link {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+  }
+  .c-head .link {
+    justify-self: start;
+  }
+  .link.inline {
+    padding: 10px 2px;
+  }
+  .toggle {
+    min-height: 44px;
+  }
+  .toggle input[type='checkbox'] {
+    width: 22px;
+    height: 22px;
+  }
+  .mute {
+    width: 44px !important;
+    height: 44px !important;
+  }
+}
+
+/* Home: first-day explainer, things to chase */
+.home-grid .news {
+  grid-row: span 2;
+}
+.home-grid {
+  grid-auto-flow: row dense;
+}
+.welcome {
+  grid-column: 1 / -1;
+  border: 1px solid var(--accent);
+}
+.welcome-steps {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 14px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+.welcome-steps li {
+  display: flex;
+  gap: 10px;
+}
+.ws-n {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #111;
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-weight: 700;
+}
+.ws-t {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 2px;
+}
+.chase {
+  margin: 10px 0 14px;
+}
+.chase-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+}
+.chase-tag {
+  display: block;
+  font-family: var(--display);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.chase-n {
+  align-self: end;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* Start screen slots */
+.slot-btns .slot-go {
+  min-width: 150px;
+}
+.slot-btns .slot-manage {
+  margin-left: auto;
+}
+.slot-tools {
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+/* Skills: undo */
+.skills-head .undo {
+  margin-left: auto;
+}
+
+/* Kick scene held upright: tutorial at the top, out of the way of the controls */
+@media (max-aspect-ratio: 5/6) {
+  .scene .tutorial {
+    top: 100px;
+    bottom: auto;
+    left: 8px;
+    right: 8px;
+    width: auto;
+    padding: 10px 12px;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 1.4;
+  }
+  .scene.tut .booth {
+    display: none;
+  }
+}
+@media (max-aspect-ratio: 5/6) {
+  /* Set aim sits in the thumb zone; the meter and the card stack above it. */
+  .scene .set-aim {
+    bottom: 22px;
+  }
+  .lower-third {
+    bottom: 160px;
+  }
+  .scene .traj {
+    bottom: 250px;
+  }
+  .booth {
+    top: 128px;
+  }
+}
+.slot-btns { align-items: center; }
+
+/* ---------------------------------------------------------------------------
+   Accessibility */
+.sr-only {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

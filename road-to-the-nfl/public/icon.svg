@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d1a3a"/>
+      <stop offset="1" stop-color="#070b17"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="512" height="512" rx="96"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+  <rect width="512" height="512" rx="96" fill="url(#sky)"/>
+  <path d="M0 392 L512 392 L512 512 L0 512 Z" fill="#1f6b3a"/>
+  <path d="M0 392 L512 392" stroke="#ffffff" stroke-opacity="0.5" stroke-width="6"/>
+  <g stroke="#f7d93c" stroke-width="22" stroke-linecap="round" fill="none">
+    <path d="M256 392 V292"/>
+    <path d="M150 292 H362"/>
+    <path d="M150 292 V96"/>
+    <path d="M362 292 V96"/>
+  </g>
+  <g transform="translate(256 190) rotate(-35)">
+    <ellipse rx="70" ry="42" fill="#8a4a24"/>
+    <path d="M-40 0 H40" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
+    <g stroke="#fff" stroke-width="6" stroke-linecap="round">
+      <path d="M-24 -10 V10"/><path d="M-8 -10 V10"/><path d="M8 -10 V10"/><path d="M24 -10 V10"/>
+    </g>
+  </g>
+  </g>
+</svg>

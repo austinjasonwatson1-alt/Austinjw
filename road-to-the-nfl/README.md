@@ -8,7 +8,8 @@ the draft and an NFL career until you retire or no team will sign you.
 ```bash
 npm install
 npm run dev        # opens the game in your browser
-npm test           # physics tests
+npm test           # unit tests (physics, career, balance, feed, crowd)
+npm run smoke      # drives the real game in a headless browser (desktop, phone, a 3D kick)
 npm run probe                  # prints carry/drift numbers, handy while tuning
 npm run build:page -- out.html  # the whole game as one HTML page, for hosting
 npm run sim:games              # average scores and kicks per game at each level
@@ -21,6 +22,15 @@ The kick scene is real 3D (three.js): a lit stadium bowl with a crowd, a painted
 skycam sweep into each game kick, and replays from the end zone, the sideline or a skycam. Everything is built in code,
 with no model or image files. **Classic 2D** is still there (start screen → Graphics), and the game falls back to it on
 its own when a browser can't do WebGL.
+
+## Install as an app
+
+The normal build (`npm run build`, output in `dist/`) is an installable web app: it has an icon and a manifest, and a
+service worker keeps every game file so it starts with no connection. It needs to be served from a web address
+(https), not opened as a file. The included GitHub Actions workflow (`.github/workflows/pages.yml`, started by hand
+from the Actions tab) publishes it to GitHub Pages. That makes the game public, so swap the real team names in
+`src/career/data.ts` first. Once it's hosted, open the address and choose **Install app** (Chrome, Edge, Android) or
+**Share → Add to Home Screen** (iPhone, iPad). The 3D scene loads in the background after the menu, so the game opens fast.
 
 ## Play offline
 
@@ -105,17 +115,42 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
   overdrive zone is hatched, so neither depends on colour. Screen readers hear the situation, each step and the call;
   toggles, meters and the game ticker are labelled, focus is always visible, and text is at least 12px. Checked with
   axe-core on every screen.
+- **On the field:** the line drops into pass sets and punches at the snap, interior rushers get stood up while the
+  edges leap, kickoff coverage sprints downfield with a real running stride, the return team drops back to set up, and
+  teammates run to mob you. The crowd stands for long and pressure kicks, jumps when it goes their way and sits back
+  down when it doesn't (a road crowd is the other way round).
+- **Play-by-play:** lead changes, scoring runs, the score at every quarter break, and stat context on your kicks
+  ("a new career long", "that's 6 in a row", "he's 14 of 16 this year", "that snaps a run of 9 straight").
+- **Big kicks only:** a Home-tab option that sims routine field goals under 45 yards with your ratings and stops only
+  for long, pressure, clutch, hurry-up or "can you make it?" kicks.
+- **Polish:** screens fade in, and skill points count up after each game.
 - **Saving:** three slots in browser storage, saved after every game and decision. Older saves pick up new features.
+
+## Smoke test
+
+`npm run smoke` starts the dev server and plays the game in headless Chromium: the start screen, every career tab on a
+desktop and a phone, a full game through to the postgame (kicking by hand), and a 3D practice kick. It fails on page
+errors, sideways scrolling on a phone, or (with `axe-core`, a dev dependency) serious accessibility problems. Add
+`-- --shots` to save screenshots in `smoke-shots/`. It needs Playwright with Chromium
+(`npm i -D playwright && npx playwright install chromium` if it isn't installed).
 
 ## Layout
 
 - `src/kick/physics.ts`: kick physics and results, with no UI code (tested in `tests/`)
 - `src/kick/scene3d.ts`: the 3D scene (field, stadium, crowd, lights, posts, player rigs)
-- `src/kick/render.ts`, `camera.ts`: the classic 2D scene, the on-screen overlays and meters, and the cameras
-- `src/kick/figures.ts`: players, holder and the kicker's approach and swing
+- `src/kick/scene3dLoader.ts`: loads the 3D scene on demand
+- `src/kick/render.ts`, `camera.ts`: the classic 2D scene, the on-screen overlays and the cameras
+- `src/kick/meters.ts`: the power and accuracy meters
+- `src/kick/cast.ts`: who is on the field each frame (blocking, the rush, kickoff coverage, the mob) and the crowd's mood
+- `src/kick/figures.ts`: poses: players, running, blocking, the holder and the kicker's approach and swing
 - `src/audio/sound.ts`: synthesized stadium sound (no audio files)
 - `src/kick/KickScene.tsx`: the five-step kick and input
 - `src/screens/Practice.tsx`: free practice setup
 - `src/career/`: the career, with no UI code: `gamesim.ts` (drive sim), `career.ts` (seasons, offers, draft, contracts),
   `progression.ts` (skills, costs, coach range), `data.ts` (team names), `save.ts` (three slots)
-- `src/screens/career/`: hub, game day, kick series (camps, showcases, tryouts, drills) and the other career screens
+- `src/screens/career/`: `CareerApp.tsx` (the shell and tabs) with one file per tab (`Home`, `Schedule`, `League`,
+  `Skills`, `Drills`, `Depth`, `Business`, `Stats`), plus game day and kick series (camps, showcases, tryouts, drills)
+- `src/ui/CountUp.tsx`: numbers that count up
+- `src/styles/`: the stylesheet, split by area and imported in order from `index.css`
+- `src/offline.ts`, `public/`: install-as-app (manifest, icons); `vite.config.ts` writes the service worker
+- `scripts/smoke.mjs`: the browser smoke test

@@ -248,6 +248,8 @@ export const CONFIG = {
       stallShape: 1.5, // higher = long tries rarer
       oppKickerRating: { hs: 45, college: 62, nfl: 78 },
       autoXpRating: true,
+      // "Big kicks only": field goals simmed with your ratings unless they matter.
+      bigOnly: { minDistance: 45, minPressure: 0.45 },
     },
 
     pressure: {

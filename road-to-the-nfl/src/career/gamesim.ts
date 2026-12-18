@@ -23,9 +23,21 @@ export interface GameSetup {
   role: Role;
   rival: Rival | null;
   autoXp: boolean;
+  /** Sim routine field goals with your ratings; stop only for long, pressure or clutch kicks. */
+  bigOnly?: boolean;
   seed: number;
   /** Name of the other team's kicker when he matters (your old rival). */
   oppKickerName?: string | null;
+  /** Your numbers coming in, so the feed can say "career long" or "8 in a row". */
+  context?: StatContext | null;
+}
+
+export interface StatContext {
+  careerLong: number;
+  seasonLong: number;
+  streak: number; // field goals made in a row coming in
+  seasonFgm: number;
+  seasonFga: number;
 }
 
 export interface TickerLine {
@@ -124,10 +136,16 @@ export class GameSim {
   private qLen: number;
   private t: number;
   private timeouts = { us: 3, them: 3 };
+  /** Flavour only (word choice): kept apart so the game itself plays out the same. */
+  private fx: Rng;
+  private ctx: StatContext | null;
+  private run_ = { side: null as 'us' | 'them' | null, pts: 0 };
 
   constructor(setup: GameSetup) {
     this.s = setup;
     this.rng = new Rng(setup.seed);
+    this.fx = new Rng((setup.seed ^ 0x5f3759df) >>> 0);
+    this.ctx = setup.context ? { ...setup.context } : null;
     this.trust = setup.trust;
     this.qLen = (setup.level === 'hs' ? CONFIG.career.sim.quarterMin : CONFIG.career.sim.quarterMinBig) * 60;
     this.t = this.qLen;
@@ -242,10 +260,64 @@ export class GameSim {
     return { skills: evenSkills(this.s.rival?.overall ?? 60), mine: false };
   }
 
+  private scoreLine(): string {
+    const { us, them } = this;
+    if (us === them) return us === 0 ? 'Still scoreless.' : `All square at ${us}.`;
+    const lead = us > them ? this.s.us : this.s.them;
+    return `${lead.name} ${Math.max(us, them)}, ${(us > them ? this.s.them : this.s.us).name} ${Math.min(us, them)}.`;
+  }
+
+  /** A line on how the game is turning: lead changes and scoring runs. Null when nothing changed. */
+  private momentum(prev: { us: number; them: number }): Yielded | null {
+    const dUs = this.us - prev.us;
+    const dThem = this.them - prev.them;
+    if (dUs === 0 && dThem === 0) return null;
+    const side: 'us' | 'them' = dUs > 0 ? 'us' : 'them';
+    const pts = Math.max(dUs, dThem);
+    if (this.run_.side === side) this.run_.pts += pts;
+    else this.run_ = { side, pts };
+    const team = side === 'us' ? this.s.us : this.s.them;
+    const wasLead = Math.sign(prev.us - prev.them);
+    const nowLead = Math.sign(this.us - this.them);
+    if (this.q >= 5 || this.ot) return null;
+    if (nowLead !== 0 && wasLead !== nowLead && wasLead !== 0) {
+      return this.line(this.fx.pick([`${team.name} take the lead.`, `Lead change. ${team.name} in front.`, `${team.name} go ahead.`]), side);
+    }
+    if (this.run_.pts >= 14 && Math.floor(this.run_.pts / 7) > Math.floor((this.run_.pts - pts) / 7)) {
+      return this.line(this.fx.pick([`That's ${this.run_.pts} unanswered for ${team.name}.`, `${team.name} on a ${this.run_.pts}-0 run.`]), side);
+    }
+    if (nowLead === 0 && wasLead !== 0) return this.line(this.fx.pick(['We are tied.', 'And it is all even.', 'Right back level.']), side);
+    return null;
+  }
+
+  /** Context after one of your field goals: career long, streaks, season line. */
+  private statNote(dist: number, made: boolean): string {
+    const c = this.ctx;
+    if (!c) return '';
+    let note = '';
+    const streakBefore = c.streak;
+    c.seasonFga += 1;
+    if (made) {
+      c.seasonFgm += 1;
+      c.streak += 1;
+      if (dist > c.careerLong && c.careerLong > 0) note = ` A new career long, beating his ${c.careerLong}.`;
+      else if (dist > c.seasonLong && c.seasonLong > 0 && dist >= 40) note = ` His longest of the season.`;
+      else if (c.streak >= 3 && (c.streak <= 5 || c.streak % 5 === 0 || this.fx.next() < 0.4)) note = ` That's ${c.streak} in a row.`;
+      else if (c.seasonFga >= 4 && this.fx.next() < 0.5) note = ` He's ${c.seasonFgm} of ${c.seasonFga} this year.`;
+      c.careerLong = Math.max(c.careerLong, dist);
+      c.seasonLong = Math.max(c.seasonLong, dist);
+    } else {
+      c.streak = 0;
+      if (streakBefore >= 5) note = ` That snaps a run of ${streakBefore} straight.`;
+      else if (c.seasonFga >= 4 && this.fx.next() < 0.5) note = ` He's ${c.seasonFgm} of ${c.seasonFga} this year.`;
+    }
+    return note;
+  }
+
   private *run(): Generator<Yielded, void, boolean | undefined> {
     const first: 'us' | 'them' = this.rng.next() < 0.5 ? 'us' : 'them';
     let poss = first;
-    yield this.line(`${this.s.home ? this.s.us.name : this.s.them.name} hosts. ${poss === 'us' ? this.s.us.name : this.s.them.name} get the ball first.`);
+    yield this.line(`${this.s.home ? this.s.us.name : this.s.them.name} host. ${poss === 'us' ? this.s.us.name : this.s.them.name} get the ball first.`);
 
     for (this.q = 1; this.q <= 4; ) {
       const endOfHalf = this.q === 2 || this.q === 4;
@@ -259,12 +331,15 @@ export class GameSim {
           const carry = dur - this.t;
           this.q++;
           this.t = this.qLen - carry;
-          yield this.line(`End of the ${this.q === 2 ? '1st' : '3rd'} quarter.`);
+          yield this.line(`End of the ${this.q === 2 ? '1st' : '3rd'} quarter. ${this.scoreLine()}`);
         }
       } else this.t -= dur;
 
       const before = this.us;
+      const prev = { us: this.us, them: this.them };
       yield* this.drive(poss, lastPlay);
+      const story = this.momentum(prev);
+      if (story) yield story;
       // After we score, the kickoff can matter.
       let keep = false;
       if (poss === 'us' && this.us > before && !lastPlay) keep = yield* this.kickoffAfterScore();
@@ -272,7 +347,7 @@ export class GameSim {
 
       if (lastPlay) {
         if (this.q === 2) {
-          yield this.line(`Halftime.`);
+          yield this.line(`Halftime. ${this.scoreLine()}`);
           this.q = 3;
           this.t = this.qLen;
           this.timeouts = { us: 3, them: 3 };
@@ -351,7 +426,12 @@ export class GameSim {
       yield this.line(`${team.name} run out the clock.`);
       return;
     }
-    yield this.line(`${team.name} punt after ${this.rng.int(3, 9)} plays.`);
+    const plays = this.rng.int(3, 9);
+    yield this.line(
+      plays <= 3
+        ? this.fx.pick([`Three and out for ${team.name}. Punt.`, `${team.name} go nowhere. Three and out.`])
+        : this.fx.pick([`${team.name} punt after ${plays} plays.`, `The ${team.name} drive stalls after ${plays} plays. Punt.`, `${team.name} move it a bit, then punt after ${plays} plays.`]),
+    );
   }
 
   /** Returns true when we keep the ball (a recovered onside kick). */
@@ -569,7 +649,9 @@ export class GameSim {
     else if (!vouched) yield this.line(`${spot}. ${kicker.mine ? 'Coach sends you out.' : `${who} trots on.`}`, 'coach');
 
     let made: boolean;
-    if (kicker.mine) {
+    const B = CONFIG.career.sim.bigOnly;
+    const routine = !!this.s.bigOnly && !gw && !hurry && !vouched && dist < B.minDistance && pressure < B.minPressure;
+    if (kicker.mine && !routine) {
       made = (yield { kick: this.moment(false, dist, pressure, gw, marginBefore, hurry, vouched) }) ?? false;
     } else {
       made = this.rng.next() < autoMakeProb(kicker.skills, dist, this.s.weather, this.s.windMph, pressure);
@@ -577,7 +659,11 @@ export class GameSim {
     this.log(kicker.mine, dist, made, false, pressure, gw, vouched);
     if (made) {
       this.us += 3;
-      yield this.line(`${who} is GOOD from ${dist}.${gw ? ' Huge kick.' : ''}`, kicker.mine ? 'me' : 'us');
-    } else yield this.line(`${who} MISSES from ${dist}.`, kicker.mine ? 'me' : 'them');
+      const note = kicker.mine ? this.statNote(dist, true) : '';
+      yield this.line(`${who} is GOOD from ${dist}.${gw ? ' Huge kick.' : ''}${note}`, kicker.mine ? 'me' : 'us');
+    } else {
+      const note = kicker.mine ? this.statNote(dist, false) : '';
+      yield this.line(`${who} MISSES from ${dist}.${note}`, kicker.mine ? 'me' : 'them');
+    }
   }
 }

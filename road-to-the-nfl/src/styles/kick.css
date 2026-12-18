@@ -1,0 +1,499 @@
+/* The kick scene: score bug, steps, wind, lower third, the call. */
+
+/* ---------------- Kick scene ---------------- */
+
+.scene {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  background: #000;
+}
+
+.scene-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.scene > :not(canvas) {
+  pointer-events: none;
+}
+
+/* Score bug */
+.bug {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  align-items: stretch;
+  font-family: var(--display);
+  text-transform: uppercase;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.bug-team {
+  background: var(--accent);
+  color: #111;
+  font-weight: 700;
+  padding: 7px 12px;
+  letter-spacing: 0.08em;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+}
+
+.bug-cell {
+  background: rgba(8, 12, 26, 0.92);
+  padding: 4px 12px;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  border-left: 1px solid var(--line);
+}
+
+.bug-k {
+  font-size: 12px;
+  color: var(--muted);
+  letter-spacing: 0.1em;
+}
+
+.bug-v {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.bug-level {
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  align-items: center;
+}
+
+/* Steps */
+.steps {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 12px;
+}
+
+.step {
+  padding: 5px 12px;
+  background: rgba(8, 12, 26, 0.7);
+  color: var(--muted);
+  border-bottom: 2px solid transparent;
+}
+
+.step.done {
+  color: var(--text);
+}
+
+.step.on {
+  color: #fff;
+  border-bottom-color: var(--accent);
+  background: rgba(8, 12, 26, 0.92);
+}
+
+/* Wind */
+.wind {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(8, 12, 26, 0.88);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 14px 8px 8px;
+}
+
+.wind-dial {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+}
+
+.wind-arrow {
+  position: absolute;
+  inset: 6px;
+  color: var(--accent);
+}
+
+.wind-posts {
+  position: absolute;
+  top: -14px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 8px;
+  color: var(--muted);
+  font-family: var(--display);
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.wind-mph {
+  font-family: var(--display);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.wind-mph small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wind-desc {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 3px;
+}
+
+/* Lower third */
+.lower-third {
+  position: absolute;
+  left: 16px;
+  bottom: 24px;
+  display: flex;
+  animation: slideIn 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+.lt-accent {
+  width: 8px;
+  background: var(--accent);
+}
+
+.lt-body {
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+  background: linear-gradient(90deg, rgba(8, 12, 26, 0.96), rgba(14, 22, 48, 0.92));
+  padding: 10px 18px 12px;
+}
+
+.lt-name {
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  font-size: 13px;
+  color: var(--accent);
+}
+
+.lt-title {
+  font-family: var(--display);
+  font-size: 28px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+}
+
+.lt-row {
+  display: flex;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+
+.lt-row span + span::before {
+  content: '·';
+  margin-right: 14px;
+}
+
+.scene .bug,
+.scene .steps,
+.scene .wind,
+.scene .hint,
+.scene .lower-third,
+.scene .mute {
+  transition: opacity 0.3s;
+}
+
+.scene.slowmo .bug,
+.scene.slowmo .steps,
+.scene.slowmo .wind,
+.scene.slowmo .hint,
+.scene.slowmo .mute {
+  opacity: 0;
+}
+
+.scene .lower-third > * {
+  transition: opacity 0.3s;
+}
+
+.scene.slowmo .lower-third > * {
+  opacity: 0;
+}
+
+.mute {
+  position: absolute;
+  top: 100px;
+  right: 16px;
+  pointer-events: auto !important;
+  background: rgba(8, 12, 26, 0.8);
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  width: 36px;
+  height: 36px;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.hint {
+  position: absolute;
+  left: 50%;
+  top: 58px;
+  transform: translateX(-50%);
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.8);
+  background: rgba(0, 0, 0, 0.45);
+  padding: 5px 12px;
+  border-radius: 20px;
+  white-space: nowrap;
+}
+
+/* The call */
+.call {
+  position: absolute;
+  top: 22%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  width: max-content;
+  max-width: calc(100% - 32px);
+}
+
+.call-big {
+  font-family: var(--display);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: clamp(36px, 8vw, 92px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  padding: 10px 28px;
+  animation: slam 0.55s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.call.good .call-big {
+  background: var(--accent);
+  color: #111;
+  box-shadow:
+    0 0 60px rgba(255, 255, 255, 0.25),
+    0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+.call.miss .call-big {
+  background: rgba(10, 12, 20, 0.92);
+  color: var(--miss);
+  border-bottom: 4px solid var(--miss);
+}
+
+.call-sub {
+  display: inline-block;
+  margin-top: 10px;
+  font-size: 15px;
+  background: rgba(8, 12, 26, 0.9);
+  padding: 6px 14px;
+  border-radius: 4px;
+  animation: fadeUp 0.5s 0.25s both;
+}
+
+.actions {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+  animation: fadeUp 0.3s both;
+}
+
+.actions button {
+  pointer-events: auto;
+  background: rgba(8, 12, 26, 0.92);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 10px 14px;
+  font-family: var(--display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  font-size: 14px;
+}
+
+.actions button:first-child {
+  background: var(--accent);
+  color: #111;
+  border-color: transparent;
+}
+
+.actions button:first-child kbd {
+  border-color: rgba(0, 0, 0, 0.4);
+}
+
+@keyframes slam {
+  0% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .bug {
+    top: 8px;
+    left: 8px;
+  }
+  .bug-team {
+    font-size: 12px;
+    padding: 5px 8px;
+  }
+  .bug-v {
+    font-size: 16px;
+  }
+  .bug-level {
+    display: none;
+  }
+  .steps {
+    top: 50px;
+    left: 8px;
+    transform: none;
+    font-size: 12px;
+  }
+  .step {
+    padding: 4px 7px;
+  }
+  .wind {
+    top: 8px;
+    right: 8px;
+    padding: 4px 8px 4px 4px;
+  }
+  .wind-dial {
+    width: 40px;
+    height: 40px;
+  }
+  .wind-mph {
+    font-size: 20px;
+  }
+  .wind-desc {
+    display: none;
+  }
+  .mute {
+    top: 62px;
+    right: 8px;
+  }
+  .hint {
+    top: 84px;
+    font-size: 12px;
+    white-space: normal;
+    width: calc(100% - 16px);
+    text-align: center;
+  }
+  .lower-third {
+    left: 8px;
+    bottom: 136px;
+  }
+  .lt-body {
+    padding: 6px 12px 8px;
+  }
+  .lt-title {
+    font-size: 18px;
+  }
+  .lt-row {
+    font-size: 12px;
+    gap: 8px;
+  }
+  .lt-row span + span::before {
+    margin-right: 8px;
+  }
+  .call {
+    top: 18%;
+  }
+  .call-sub {
+    font-size: 12px;
+  }
+  .actions button {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+  .actions kbd {
+    display: none;
+  }
+}
+
+.lt-tag {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 1px 7px;
+  background: var(--miss);
+  color: #fff;
+  border-radius: 3px;
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+
+.icing {
+  position: absolute;
+  top: 26%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  animation: slam 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.icing-big {
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: clamp(40px, 8vw, 84px);
+  text-transform: uppercase;
+  background: rgba(8, 12, 26, 0.92);
+  border-bottom: 4px solid var(--accent);
+  padding: 6px 28px;
+}
+
+.icing-sub {
+  display: inline-block;
+  margin-top: 8px;
+  background: rgba(8, 12, 26, 0.9);
+  padding: 5px 12px;
+  border-radius: 4px;
+  font-size: 15px;
+}

@@ -1,3 +1,4 @@
+import { CountUp } from '../../ui/CountUp';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { sound } from '../../audio/sound';
 import { CONFIG } from '../../config';
@@ -438,7 +439,7 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
           </section>
           <section className="card">
             <h2>Earned</h2>
-            <div className="big-num">+{Math.floor(summary.pointsEarned * 10) / 10}</div>
+            <div className="big-num"><CountUp value={summary.pointsEarned} decimals={1} prefix="+" ms={900} /></div>
             <p className="note">skill points · {Math.floor(after.points)} to spend</p>
             <PointBar points={after.points} from={after.points - summary.pointsEarned} />
             <h2>Coach trust</h2>

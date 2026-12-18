@@ -109,27 +109,60 @@ function build(fr: Frame, b: Body): Pose {
 // ---------------------------------------------------------------------------
 // Poses
 
-/** Protection lineman in a two-point stance, seen from behind. */
-export function linemanPose(fr: Frame, bulk: number, t: number, seed: number): Pose {
+/**
+ * Protection lineman in a two-point stance, seen from behind. sinceSnap: seconds since the snap
+ * (null before): he drops his hips, takes a short set step back and punches his hands out.
+ */
+export function linemanPose(fr: Frame, bulk: number, t: number, seed: number, sinceSnap: number | null = null): Pose {
   const breathe = Math.sin(t * 2.2 + seed) * 0.04;
+  const set = sinceSnap === null ? 0 : ease(clamp01(sinceSnap / 0.25));
+  const hold = sinceSnap === null ? 0 : clamp01((sinceSnap - 0.15) / 0.3) * (1 - clamp01((sinceSnap - 1.6) / 0.8));
+  const shove = Math.sin(t * 13 + seed * 2.3) * 0.12 * hold;
+  const back = -0.55 * set - shove;
+  return build(fr, {
+    pelvisU: 0,
+    pelvisV: back,
+    pelvisZ: lerp(2.55, 2.25, set) + breathe,
+    leanV: lerp(0.85, 1.15, set),
+    torso: 1.75,
+    lFoot: [-0.85 * bulk, lerp(-0.1, -0.7, set), 0],
+    rFoot: [0.85 * bulk, lerp(-0.35, -0.95, set), 0],
+    lHand: [lerp(-0.75, -0.45, set) * bulk, lerp(1.25, 2.1, set) + back + shove, lerp(2.2, 3.4, set)],
+    rHand: [lerp(0.75, 0.45, set) * bulk, lerp(1.25, 2.1, set) + back - shove, lerp(2.2, 3.4, set)],
+    kneeBendL: lerp(0.55, 0.8, set),
+    kneeBendR: lerp(0.55, 0.8, set),
+    width: bulk,
+  });
+}
+
+/**
+ * A player at full sprint along his frame's facing. stride: running phase in cycles (time x cadence),
+ * speed 0..1 scales the stride length and arm pump.
+ */
+export function runPose(fr: Frame, bulk: number, stride: number, speed = 1): Pose {
+  const a = stride * Math.PI * 2;
+  const sp = clamp01(speed);
+  const reach = 1.5 * sp;
+  const lift = (ph: number) => Math.max(0, Math.sin(ph)) * 1.1 * sp;
+  const bob = Math.abs(Math.cos(a)) * 0.22 * sp;
   return build(fr, {
     pelvisU: 0,
     pelvisV: 0,
-    pelvisZ: 2.55 + breathe,
-    leanV: 0.85,
-    torso: 1.75,
-    lFoot: [-0.85 * bulk, -0.1, 0],
-    rFoot: [0.85 * bulk, -0.35, 0],
-    lHand: [-0.75 * bulk, 1.25, 2.2],
-    rHand: [0.75 * bulk, 1.25, 2.2],
-    kneeBendL: 0.55,
-    kneeBendR: 0.55,
+    pelvisZ: 2.85 + bob,
+    leanV: 0.25 + 0.45 * sp,
+    torso: 1.85,
+    lFoot: [-0.45 * bulk, Math.cos(a) * reach, lift(a)],
+    rFoot: [0.45 * bulk, -Math.cos(a) * reach, lift(a + Math.PI)],
+    lHand: [-0.85 * bulk, -Math.cos(a) * 1.1 * sp + 0.3, 3.2 + Math.max(0, -Math.cos(a)) * 0.9 * sp],
+    rHand: [0.85 * bulk, Math.cos(a) * 1.1 * sp + 0.3, 3.2 + Math.max(0, Math.cos(a)) * 0.9 * sp],
+    kneeBendL: 0.35 + lift(a) * 0.6,
+    kneeBendR: 0.35 + lift(a + Math.PI) * 0.6,
     width: bulk,
   });
 }
 
 /** Rusher facing the kicker. sinceKick: seconds since contact (null before). */
-export function rusherPose(fr: Frame, bulk: number, t: number, seed: number, sinceKick: number | null): Pose {
+export function rusherPose(fr: Frame, bulk: number, t: number, seed: number, sinceKick: number | null, engaged = false): Pose {
   if (sinceKick === null) {
     const sway = Math.sin(t * 3 + seed) * 0.05;
     return build(fr, {
@@ -144,6 +177,26 @@ export function rusherPose(fr: Frame, bulk: number, t: number, seed: number, sin
       rHand: [0.7 * bulk, 1.6, 1.1],
       kneeBendL: 0.6,
       kneeBendR: 0.6,
+      width: bulk,
+    });
+  }
+  if (engaged) {
+    // Interior rusher: fires into the blocker in front of him and gets stood up, then reaches.
+    const fire = ease(clamp01(sinceKick / 0.18));
+    const push = Math.sin(t * 12 + seed * 1.9) * 0.12;
+    const reach = ease(clamp01((sinceKick - 0.35) / 0.4));
+    return build(fr, {
+      pelvisU: push * 0.5,
+      pelvisV: fire * 0.7 + push,
+      pelvisZ: lerp(2.35, 2.5, fire) + reach * 0.3,
+      leanV: lerp(1.0, 1.25, fire) - reach * 0.4,
+      torso: 1.75,
+      lFoot: [-0.85 * bulk, 0.1 + fire * 0.4, 0],
+      rFoot: [0.85 * bulk, -0.45 + fire * 0.6, 0],
+      lHand: [-0.45 * bulk, fire * 1.9 + push, lerp(1.2, 3.3, fire) + reach * 3.4],
+      rHand: [0.45 * bulk, fire * 1.9 + push, lerp(1.1, 3.3, fire) + reach * (seed % 2 ? 3.6 : 0.4)],
+      kneeBendL: 0.7,
+      kneeBendR: 0.7,
       width: bulk,
     });
   }

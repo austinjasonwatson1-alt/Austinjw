@@ -3,7 +3,7 @@
 import { CONFIG, type Weather } from '../config';
 import { Rng } from '../sim/rng';
 import { COLLEGES, FIRST, HS_COLORS, LAST, MASCOTS, NFL_TEAMS, TOWNS } from './data';
-import { GameSim, type GameSetup } from './gamesim';
+import { GameSim, type GameSetup, type StatContext } from './gamesim';
 import { advanceLeague, buildLeague, seasonAwards, syncMyTeam } from './league';
 import { earnMult, endOfSeasonBusiness, payStaff, topTaper } from './business';
 import { checkMilestones, seedMilestones } from './milestones';
@@ -249,9 +249,23 @@ export function gameSetup(c: Career, g: SchedGame): GameSetup {
     role: c.role,
     rival: c.rival,
     autoXp: c.settings.autoXp,
+    bigOnly: !!c.settings.bigOnly,
     seed: (c.seed ^ (c.year * 977 + c.week * 131 + c.seasonNo * 7)) >>> 0,
     oppKickerName: c.nemesis?.teamShort && c.nemesis.teamShort === g.opp.short ? c.nemesis.name : null,
+    context: statContext(c),
   };
+}
+
+/** Your numbers coming into a game, for the play-by-play. */
+export function statContext(c: Career): StatContext {
+  let streak = 0;
+  for (let i = c.log.length - 1; i >= 0; i--) {
+    const k = c.log[i];
+    if (k.xp) continue;
+    if (!k.made) break;
+    streak++;
+  }
+  return { careerLong: c.longest, seasonLong: c.season?.long ?? 0, streak, seasonFgm: c.season?.fgm ?? 0, seasonFga: c.season?.fga ?? 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -1082,6 +1096,12 @@ export function applyOffseasonCamp(c0: Career, makes: boolean[]): Career {
   c.points += pts;
   if (c.pending?.kind === 'offseason') c.pending = { kind: 'offseason', campDone: true };
   news(c, `Offseason camp: ${m}/${makes.length}. +${pts} skill points.`);
+  return c;
+}
+
+export function toggleBigOnly(c0: Career): Career {
+  const c = clone(c0);
+  c.settings.bigOnly = !c.settings.bigOnly;
   return c;
 }
 
