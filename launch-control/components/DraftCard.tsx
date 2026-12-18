@@ -5,11 +5,13 @@ import BriefText from './BriefText';
 import { cx } from './cx';
 import { Status } from './ui';
 
-export type DraftKind = 'docs' | 'heads' | 'catchup';
+export type DraftKind = 'docs' | 'heads' | 'catchup' | 'docsUpdate' | 'field';
 export const DRAFT_KIND_LABEL: Record<DraftKind, string> = {
   docs: 'Docs outline (source pack)',
   heads: 'Servicing heads-up',
   catchup: 'Catch-up note for Servicing',
+  docsUpdate: 'Docs update',
+  field: 'Field brief',
 };
 
 export interface Draft {
@@ -59,7 +61,7 @@ export default function DraftCard({
       <strong className={cx('draftTitle')}>{draft.title}</strong>
       {draft.note && <small className={cx('draftNote')}>{draft.note}</small>}
       {open ? (
-        <div className={cx('out', 'draftBody')}>
+        <div className={cx('out', 'draftBody')} tabIndex={0} role="region" aria-label={draft.title}>
           <BriefText text={draft.text} />
         </div>
       ) : (

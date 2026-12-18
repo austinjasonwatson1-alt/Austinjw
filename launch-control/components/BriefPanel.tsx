@@ -32,7 +32,7 @@ function PastAgreement() {
       <h3>
         Agreement with the rules on past launches: {a.matched} of {a.total} ({a.pct}%) <small>· sample data</small>
       </h3>
-      <div className={cx('tablewrap')}>
+      <div className={cx('tablewrap')} tabIndex={0} role="region" aria-label="Past launches table">
         <table className={cx('tbl')}>
           <thead>
             <tr>

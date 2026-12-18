@@ -8,3 +8,4 @@ Ideas that came up during the build. Not in the code until they're pulled into s
 - Slack posting of the exec update (PRD stretch; needs a Slack webhook).
 - Shared rate-limit store (e.g. Vercel KV) if the app outlives the demo; v1 counts per server instance.
 - Re-record the demo video: scripts/record-demo.ts still uses the old tab names (Readiness board, Catch-up, Approvals).
+- Real Linear webhooks for the automations (issue status changes), with a signed endpoint and stored drafts, so triggers run without anyone on the page.

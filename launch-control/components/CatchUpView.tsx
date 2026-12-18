@@ -15,6 +15,7 @@ export default function CatchUpView({
   onDraft,
   onApprove,
   onDiscard,
+  flagged,
 }: {
   asOf: string;
   shipped: ShippedFeature[];
@@ -22,6 +23,8 @@ export default function CatchUpView({
   onDraft: () => Promise<void>;
   onApprove: (id: string) => void;
   onDiscard: (id: string) => void;
+  /** The "flag in Catch-up" automation is on. */
+  flagged: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const missed = shipped.filter((f) => !f.headsUpSent);
@@ -34,13 +37,17 @@ export default function CatchUpView({
       <SectionHead
         id="catchup-h"
         title="Shipped without telling Servicing"
-        count={missed.length}
+        count={flagged ? missed.length : undefined}
         countLabel={`${missed.length} features`}
-        line={`${missed.length} of ${shipped.length} features shipped in the last 60 days went out with no heads-up to Support and CS. Sample data.`}
+        line={
+          flagged
+            ? `${missed.length} of ${shipped.length} features shipped in the last 60 days went out with no heads-up to Support and CS, flagged automatically. Sample data.`
+            : 'Automatic flagging is off (see Automations), so missed heads-ups are not flagged. Sample data.'
+        }
       />
       <div className={cx('card')}>
         {shipped.length ? (
-          <div className={cx('tablewrap')}>
+          <div className={cx('tablewrap')} tabIndex={0} role="region" aria-label="Shipped features table">
             <table className={cx('tbl')}>
               <thead>
                 <tr>
@@ -58,7 +65,17 @@ export default function CatchUpView({
                       {f.name}
                       <small> · Tier {f.tier}</small>
                     </td>
-                    <td>{f.headsUpSent ? <Status tone="ok">Yes</Status> : <span className={cx('noBadge')}><Status tone="off">No</Status></span>}</td>
+                    <td>
+                      {f.headsUpSent ? (
+                        <Status tone="ok">Yes</Status>
+                      ) : flagged ? (
+                        <span className={cx('noBadge')}>
+                          <Status tone="off">No, flagged</Status>
+                        </span>
+                      ) : (
+                        <Status tone="idle">No</Status>
+                      )}
+                    </td>
                     <td className={cx('numCol')}>{fmtDate(f.shippedOn)}</td>
                     <td className={cx('numCol')}>{daysBetween(f.shippedOn, asOf)}</td>
                     <td>{f.affects}</td>

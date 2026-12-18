@@ -125,6 +125,20 @@ async function main() {
     return `${missed} shipped without a heads-up`;
   });
 
+  await step('automations: simulate Done drafts a docs update and field brief (nothing sent)', async () => {
+    await p.click('nav button:has-text("Field readiness")');
+    const btn = p.locator('[class*=simRow] button');
+    const label = await btn.textContent();
+    await btn.click();
+    const badge = await p.textContent('[class*=tabCount]');
+    const top = await p.locator('[class*=log] li').first().textContent();
+    await p.click('nav button:has-text("Launches")');
+    await p.click('button:has-text("Reset sample data")');
+    await p.waitForTimeout(400);
+    expect(badge === '2' && /moved to Done, docs draft and field brief created, waiting for approval/.test(top ?? ''), `badge ${badge}, log "${top}"`);
+    return `${label} → 2 drafts waiting for approval`;
+  });
+
   await step('copy exec update', async () => {
     await p.click('button:has-text("Copy exec update")');
     await p.waitForSelector('button:has-text("Copied"), button:has-text("Copy blocked")', { timeout: 3000 });

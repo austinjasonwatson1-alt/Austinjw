@@ -27,19 +27,27 @@ import {
   rulesBrief,
   STATE_LABEL,
   AUTOMATION_LEVELS,
+  DEFAULT_RULES,
+  docsUpdateDraft,
+  fieldBriefDraft,
+  logStamp,
+  shippedFlags,
+  triggersFor,
+  type RuleId,
   type FixAction,
 } from '@/lib/readiness';
 import { fmtDate } from '@/lib/dates';
 import { demoSnapshot } from '@/lib/tracker/demo';
 import { parseSnapshot } from '@/lib/tracker/validate';
 import { shippedFeatures } from '@/lib/tracker/shipped';
-import type { SourceKind, TrackerSnapshot } from '@/lib/tracker/types';
+import type { Issue, SourceKind, TrackerSnapshot } from '@/lib/tracker/types';
 import BriefPanel, { type Brief } from './BriefPanel';
 import Calendar from './Calendar';
 import { cx } from './cx';
 import GatesPanel from './GatesPanel';
 import type { Recorded } from './DecisionBar';
 import ApprovalsView from './ApprovalsView';
+import AutomationsView from './AutomationsView';
 import CatchUpView from './CatchUpView';
 import OkrsView from './OkrsView';
 import FieldReadiness, { type RegenerateResult } from './FieldReadiness';
@@ -86,7 +94,7 @@ const tabFromHash = (h: string): Tab =>
         ? 'okrs'
         : 'overview';
 /** Minutes a person would spend writing each draft by hand (estimates, labelled as such in the UI). */
-const DRAFT_MINUTES: Record<DraftKind, number> = { docs: 30, heads: 15, catchup: 30 };
+const DRAFT_MINUTES: Record<DraftKind, number> = { docs: 30, heads: 15, catchup: 30, docsUpdate: 20, field: 30 };
 /** Short ids (L1) read well in logs; Linear's project slugs don't, so use the name. */
 const shortName = (l: { id: string; name: string }) => (/^[A-Z]\d+$/.test(l.id) ? l.id : l.name);
 
@@ -137,6 +145,8 @@ export default function LaunchControl() {
   const [touring, setTouring] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [triggers, setTriggers] = useState<LogEntry[]>([]);
+  /** Automation rules switched on or off for this session. */
+  const [rules, setRules] = useState<Record<RuleId, boolean>>(DEFAULT_RULES);
   /** Session-only launch changes from triggers: early access flag and when docs got the source pack. Keyed "source:id". */
   const [launchOverrides, setLaunchOverrides] = useState<Record<string, { earlyAccess?: boolean; docsNoticeOn?: string }>>({});
   const [triggerNotes, setTriggerNotes] = useState<Record<string, string>>({});
@@ -355,6 +365,7 @@ export default function LaunchControl() {
       }
       if (Array.isArray(b.drafts)) setDrafts(b.drafts);
       if (Array.isArray(b.triggers)) setTriggers(b.triggers);
+      if (b.rules) setRules({ ...DEFAULT_RULES, ...b.rules });
       if (b.launchOverrides) setLaunchOverrides(b.launchOverrides);
       if (b.triggerNotes) setTriggerNotes(b.triggerNotes);
       if (b.decisions) setDecisions(b.decisions);
@@ -377,6 +388,7 @@ export default function LaunchControl() {
           issues: rawSnap.source === 'demo' && !pristine ? rawSnap.issues : undefined,
           drafts,
           triggers,
+          rules,
           launchOverrides,
           triggerNotes,
           decisions,
@@ -388,7 +400,7 @@ export default function LaunchControl() {
     } catch {
       /* storage full or blocked: the session just won't survive a reload */
     }
-  }, [rawSnap, pristine, drafts, triggers, launchOverrides, triggerNotes, decisions, alerted, log, saved]);
+  }, [rawSnap, pristine, drafts, triggers, rules, launchOverrides, triggerNotes, decisions, alerted, log, saved]);
 
   const summary = useMemo(() => (snap ? boardSummary(snap) : null), [snap]);
   const shipped = useMemo(() => (snap ? shippedFeatures(snap.asOf) : []), [snap?.asOf]);
@@ -470,9 +482,13 @@ export default function LaunchControl() {
     const launch = s.launches.find((l) => l.id === launchId);
     if (!launch) return;
     const key = `${s.source}:${launch.id}`;
-    const at = clock();
-    if (drafts.some((d) => d.launchId === key && d.status === 'pending' && d.kind !== 'catchup')) {
-      setTriggers((t) => [{ at, text: `${shortName(launch)} ${reason} → drafts already waiting for approval` }, ...t]);
+    const at = logStamp(s.asOf);
+    if (!rules.review) {
+      setTriggers((t) => [{ at, text: `${shortName(launch)} ${reason}; the rule is off, nothing drafted` }, ...t]);
+      return;
+    }
+    if (drafts.some((d) => d.launchId === key && d.status === 'pending' && (d.kind === 'docs' || d.kind === 'heads'))) {
+      setTriggers((t) => [{ at, text: `${shortName(launch)} ${reason}; drafts already waiting for approval` }, ...t]);
       setTriggerNotes((n) => ({ ...n, [key]: 'Drafts for this launch are already waiting for approval on the Field readiness tab.' }));
       return;
     }
@@ -482,9 +498,44 @@ export default function LaunchControl() {
       { id: `${key}:heads:${stamp}`, kind: 'heads', launchId: key, title: `${launch.name}: Servicing heads-up`, text: headsUpDraft(launch, s), createdAt: at, status: 'pending', source: 'template' },
     ];
     setDrafts((d) => [...made, ...d]);
-    setTriggers((t) => [{ at, text: `${shortName(launch)} ${reason} → drafted docs outline + heads-up` }, ...t]);
+    setTriggers((t) => [{ at, text: `${shortName(launch)} ${reason}, docs source pack and heads-up created, waiting for approval` }, ...t]);
     if (!launch.docsNoticeOn) setLaunchOverrides((o) => ({ ...o, [key]: { ...o[key], docsNoticeOn: s.asOf } }));
     setTriggerNotes((n) => ({ ...n, [key]: 'Drafted a docs source pack and a Servicing heads-up. Both are waiting for approval on the Field readiness tab.' }));
+  };
+
+  /** Rules 1 and 2: a ticket reached Done, or the launch's last gate passed. Drafts only; a PM approves each one. */
+  const runStatusTriggers = (before: TrackerSnapshot, after: TrackerSnapshot, issueId: string) => {
+    const issue = after.issues.find((i) => i.id === issueId);
+    const launch = issue?.launchId ? after.launches.find((l) => l.id === issue.launchId) : undefined;
+    if (!issue || !launch) return;
+    const t = triggersFor(launch, issueId, before, after);
+    const key = `${after.source}:${launch.id}`;
+    const at = logStamp(after.asOf);
+    const stamp = Date.now();
+    const made: Draft[] = [];
+    const lines: LogEntry[] = [];
+    if (t.done) {
+      if (!rules.done) lines.push({ at, text: `${issue.id} moved to Done; the rule is off, nothing drafted` });
+      else {
+        made.push({ id: `${key}:docsUpdate:${issue.id}:${stamp}`, kind: 'docsUpdate', launchId: key, title: `${launch.name}: docs update for ${issue.id}`, text: docsUpdateDraft(launch, issue, after), createdAt: at, status: 'pending', source: 'template' });
+        const fieldWaiting = drafts.some((d) => d.launchId === key && d.kind === 'field' && d.status === 'pending');
+        if (!fieldWaiting)
+          made.push({ id: `${key}:field:${stamp}`, kind: 'field', launchId: key, title: `${launch.name}: field brief`, text: fieldBriefDraft(launch, after), createdAt: at, status: 'pending', source: 'template' });
+        lines.push({
+          at,
+          text: `${issue.id} moved to Done, docs draft${fieldWaiting ? '' : ' and field brief'} created, waiting for approval${fieldWaiting ? ' (a field brief for this launch is already waiting)' : ''}`,
+        });
+      }
+    }
+    if (t.allReady) {
+      if (!rules.ready) lines.push({ at, text: `${shortName(launch)} passed every readiness gate; the rule is off, nothing drafted` });
+      else {
+        made.push({ id: `${key}:heads:ready:${stamp}`, kind: 'heads', launchId: key, title: `${launch.name}: Servicing heads-up (all gates passed)`, text: headsUpDraft(launch, after), createdAt: at, status: 'pending', source: 'template' });
+        lines.push({ at, text: `${shortName(launch)} passed every readiness gate, Servicing heads-up created, waiting for approval` });
+      }
+    }
+    if (made.length) setDrafts((d) => [...made, ...d]);
+    if (lines.length) setTriggers((x) => [...lines.reverse(), ...x]);
   };
 
   const markEarlyAccess = (launchId: string) => {
@@ -507,21 +558,20 @@ export default function LaunchControl() {
     addLog([{ text: `Discarded ${DRAFT_KIND_LABEL[d.kind].toLowerCase()}: ${d.title}`, minutes: 0 }]);
   };
 
-  const cycleStatus = (id: string) => {
+  /** Changes one ticket's status on the sample data and runs the trigger rules on the change. */
+  const setIssueStatus = (id: string, status: Issue['status']) => {
     setPristine(false);
+    const next: TrackerSnapshot = { ...snap, issues: snap.issues.map((i) => (i.id === id ? { ...i, status, updatedAt: snap.asOf } : i)) };
     const cur = snap.issues.find((i) => i.id === id);
-    if (cur && cur.launchId && NEXT_STATUS[cur.status] === 'in_review') {
-      const next = { ...snap, issues: snap.issues.map((i) => (i.id === id ? { ...i, status: NEXT_STATUS[i.status], updatedAt: snap.asOf } : i)) };
-      fireTrigger(next, cur.launchId, `ticket ${id} moved to In review`);
-    }
-    setSnap((s) =>
-      s && {
-        ...s,
-        issues: s.issues.map((i) => (i.id === id ? { ...i, status: NEXT_STATUS[i.status], updatedAt: s.asOf } : i)),
-      },
-    );
+    if (cur?.launchId && status === 'in_review' && cur.status !== 'in_review') fireTrigger(next, cur.launchId, `ticket ${id} moved to In review`);
+    runStatusTriggers(snap, next, id);
+    setSnap((s) => s && { ...s, issues: s.issues.map((i) => (i.id === id ? { ...i, status, updatedAt: s.asOf } : i)) });
     // A live agent brief is kept and marked stale; a saved sample no longer applies, so the rules brief takes over.
     if (shown?.kind === 'ai' && !shown.saved) setBrief({ ...shown, stale: true });
+  };
+  const cycleStatus = (id: string) => {
+    const cur = snap.issues.find((i) => i.id === id);
+    if (cur) setIssueStatus(id, NEXT_STATUS[cur.status]);
   };
 
   const rulesFallback = (trace: string, logText: string) => {
@@ -810,6 +860,11 @@ export default function LaunchControl() {
   const hot = summary.infos.find((x) => x.launch.id === summary.hotId);
   const fieldReady = summary.infos.filter((x) => x.gates.some((g) => g.gate.kind === 'field' && g.state === 'ready')).length;
   const pending = drafts.filter((d) => d.status === 'pending').length;
+  const SIM_ORDER: Issue['status'][] = ['in_review', 'in_progress', 'backlog', 'blocked'];
+  const simIssue = L
+    ? snap.issues.filter((i) => i.launchId === L.id && i.status !== 'done').sort((a, b) => SIM_ORDER.indexOf(a.status) - SIM_ORDER.indexOf(b.status))[0]
+    : undefined;
+  const autoLog = rules.shipped ? [...triggers, ...shippedFlags(shipped)] : triggers;
   const openLaunch = (id: string) => {
     select(id);
     goTab('launches');
@@ -1154,8 +1209,26 @@ export default function LaunchControl() {
                 onDraft={draftCatchUp}
                 onApprove={approveDraft}
                 onDiscard={discardDraft}
+                flagged={rules.shipped}
               />
-              <ApprovalsView drafts={drafts} triggers={triggers} onApprove={approveDraft} onDiscard={discardDraft} />
+              <AutomationsView
+                rules={rules}
+                onToggle={(id) => setRules((r) => ({ ...r, [id]: !r[id] }))}
+                log={autoLog}
+                simulate={
+                  live
+                    ? { label: 'Simulate: move ticket to Done', detail: 'Switch to Sample data to run the simulation. Live data stays read-only.', disabled: true, run: () => {} }
+                    : simIssue && L
+                      ? {
+                          label: `Simulate: move ${simIssue.id} to Done`,
+                          detail: `${L.name} · ${simIssue.title}. Change the launch under Field brief below.`,
+                          disabled: false,
+                          run: () => setIssueStatus(simIssue.id, 'done'),
+                        }
+                      : { label: 'Simulate: move ticket to Done', detail: `Every ticket on ${L?.name ?? 'this launch'} is done. Pick another launch below, or reset the sample data on the Launches tab.`, disabled: true, run: () => {} }
+                }
+              />
+              <ApprovalsView drafts={drafts} onApprove={approveDraft} onDiscard={discardDraft} />
               {info && (
                 <section className={cx('sec')} aria-labelledby="fb-h">
                   <SectionHead

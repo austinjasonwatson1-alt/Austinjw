@@ -2,18 +2,15 @@
 
 import { cx } from './cx';
 import DraftCard, { type Draft } from './DraftCard';
-import type { LogEntry } from './HygienePanel';
 import { Details, SectionHead } from './ui';
 
 /** Field readiness: drafts made automatically by triggers, waiting for a PM. Nothing is sent from here. */
 export default function ApprovalsView({
   drafts,
-  triggers,
   onApprove,
   onDiscard,
 }: {
   drafts: Draft[];
-  triggers: LogEntry[];
   onApprove: (id: string) => void;
   onDiscard: (id: string) => void;
 }) {
@@ -26,7 +23,7 @@ export default function ApprovalsView({
         title="Waiting for approval"
         count={pending.length}
         countLabel={`${pending.length} drafts`}
-        line="Docs outlines and Servicing heads-ups, drafted when a ticket moves to In review or a launch enters early access. Nothing is sent until a PM approves."
+        line="Docs drafts, field briefs and Servicing heads-ups started by the automations above. Nothing is sent until a PM approves."
       />
       <div className={cx('card')}>
         {pending.length ? (
@@ -37,7 +34,7 @@ export default function ApprovalsView({
           </div>
         ) : (
           <p className={cx('empty')}>
-            Nothing waiting. To see one, open the Launches tab and move a ticket to <strong>In review</strong>.
+            Nothing waiting. Press <strong>Simulate: move … to Done</strong> above to watch a draft arrive.
           </p>
         )}
         {approved.length > 0 && (
@@ -49,20 +46,6 @@ export default function ApprovalsView({
             </div>
           </Details>
         )}
-        <Details label="Show trigger log">
-          {triggers.length ? (
-            <ul className={cx('log')}>
-              {triggers.map((t, n) => (
-                <li key={triggers.length - n}>
-                  <time>{t.at}</time>
-                  {t.text}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className={cx('empty')}>No automatic drafts yet this session.</p>
-          )}
-        </Details>
       </div>
     </section>
   );
