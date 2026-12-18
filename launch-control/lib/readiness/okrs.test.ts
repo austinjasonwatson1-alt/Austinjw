@@ -40,7 +40,7 @@ describe('krLaunches', () => {
   it('lists every upcoming launch for the "pass every gate" key result', () => {
     const rows = krLaunches(kr('kr1'), infos);
     expect(rows.map((r) => r.info.launch.id)).toEqual(['L4', 'L3', 'L1', 'L2', 'L5']);
-    expect(rows.find((r) => r.info.launch.id === 'L1')?.line).toBe('3 of 10 gates ready · 3 at risk');
+    expect(rows.find((r) => r.info.launch.id === 'L1')?.line).toBe('3 of 11 gates ready · 3 at risk');
   });
 
   it('uses the gates that move the key result, worst state first', () => {
@@ -49,9 +49,9 @@ describe('krLaunches', () => {
     expect(l1.line).toContain('Support runbook and training: At risk');
   });
 
-  it('skips launches without the gates (Tier 3 has no enablement or comms gate)', () => {
-    const ids = krLaunches(kr('kr4'), infos).map((r) => r.info.launch.id);
-    expect(ids).not.toContain('L4');
-    expect(ids).toContain('L1');
+  it('only shows the gates that move the key result (Tier 3 has Field ready but no enablement or comms gate)', () => {
+    const l4 = krLaunches(kr('kr4'), infos).find((r) => r.info.launch.id === 'L4')!;
+    expect(l4.line).toBe('Field ready: Ready');
+    expect(krLaunches({ gates: ['enable'] }, infos).map((r) => r.info.launch.id)).not.toContain('L4');
   });
 });

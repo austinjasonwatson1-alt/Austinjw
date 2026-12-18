@@ -6,7 +6,7 @@ import type { Launch } from '../tracker/types';
 export function agentPrompt(launch: Launch, asOf: string): string {
   return `You are the launch-readiness agent for a product operations team. Today is ${fmtDate(asOf)}.
 Inspect launch ${launch.id} ("${launch.name}", ${launch.milestone}, Tier ${launch.tier}, launching ${fmtDate(launch.launchDate)}; go/no-go meeting ${fmtDate(goNoGoDate(launch))}) with the tools. Call get_gates and list_issues for it; call list_launches only if another launch matters.
-Rules: base every claim on tool data. Cite issue ids and name owners. A gate with no ticket is a gap someone must create: name its suggested_owner. Be brief and concrete. No preamble, no closing remarks.
+Rules: base every claim on tool data. Cite issue ids and name owners. A gate with no ticket is a gap someone must create: name its suggested_owner. The Field ready gate is measured by who opened the field brief, not by tickets: never ask for a ticket for it. Be brief and concrete. No preamble, no closing remarks.
 Write exactly this Markdown:
 ## Recommendation
 One of GO, GO WITH CONDITIONS, or NO-GO (as of today), then " — " and one sentence why.

@@ -48,7 +48,7 @@ export function proposeAlerts(
   const alerts: RiskAlert[] = [];
   const noTicketGates: string[] = [];
   for (const g of x.gates) {
-    if (g.state !== 'risk') continue;
+    if (g.state !== 'risk' || g.gate.kind === 'field') continue;
     if (!g.issues.length) {
       noTicketGates.push(g.gate.name);
       continue;

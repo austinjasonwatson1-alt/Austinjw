@@ -1,6 +1,7 @@
 export type Tier = 1 | 2 | 3;
 
-export type GateKey = 'prd' | 'eng' | 'qa' | 'flag' | 'sec' | 'docs' | 'enable' | 'support' | 'price' | 'comms';
+/** 'field' is measured from the field brief, not from tickets, so no ticket or Linear label carries it. */
+export type GateKey = 'prd' | 'eng' | 'qa' | 'flag' | 'sec' | 'docs' | 'enable' | 'support' | 'price' | 'comms' | 'field';
 
 export type Team = 'R&D' | 'QA' | 'Docs' | 'PMM' | 'Support' | 'Sales Eng' | 'Security' | 'PM';
 

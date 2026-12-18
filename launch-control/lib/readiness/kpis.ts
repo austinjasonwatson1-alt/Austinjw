@@ -24,8 +24,9 @@ export function deliveryKpis(snap: Pick<TrackerSnapshot, 'launches' | 'issues' |
   const gates = infos.flatMap((x) => x.gates);
 
   // 1. A gate is "owned and dated" when it has a ticket and every open ticket has an owner and a due date.
-  const owned = gates.filter((g) => g.issues.length > 0 && g.issues.every((i) => i.status === 'done' || (i.owner && i.due))).length;
-  const ownedPct = gates.length ? pct(owned, gates.length) : 100;
+  const ticketGates = gates.filter((g) => g.gate.kind !== 'field');
+  const owned = ticketGates.filter((g) => g.issues.length > 0 && g.issues.every((i) => i.status === 'done' || (i.owner && i.due))).length;
+  const ownedPct = ticketGates.length ? pct(owned, ticketGates.length) : 100;
 
   // 2. Launches not at risk.
   const onTrack = infos.filter((x) => x.state !== 'risk').length;
@@ -42,7 +43,7 @@ export function deliveryKpis(snap: Pick<TrackerSnapshot, 'launches' | 'issues' |
       key: 'owned',
       label: 'Gates with an owner and a date',
       value: `${ownedPct}%`,
-      detail: `${owned} of ${gates.length} gates have a ticket, and every open ticket has an owner and a due date`,
+      detail: `${owned} of ${ticketGates.length} ticket-based gates have a ticket, and every open ticket has an owner and a due date`,
       target: 'Target 100%',
       tone: ownedPct >= 90 ? 'ok' : 'hot',
     },

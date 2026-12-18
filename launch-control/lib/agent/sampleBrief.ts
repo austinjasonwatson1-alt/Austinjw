@@ -22,7 +22,7 @@ export const savedSampleBrief = unstable_cache(
     const run = await runAgentLoop(snap, launch, { signal: AbortSignal.timeout(DEADLINE_MS), onTool: (t) => trace.push(t) });
     return { text: run.text, ms: run.ms, toolCalls: run.toolCalls, trace, asOf };
   },
-  ['sample-brief-v2'],
+  ['sample-brief-v3'],
   { revalidate: 86_400 },
 );
 

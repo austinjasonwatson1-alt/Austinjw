@@ -13,7 +13,7 @@ describe('decisionUpdate', () => {
     expect(u.body).toBe(
       [
         `${DECISION_MARKER}: **NO-GO** for L1 Triage Agent (General availability, Tier 1), recorded Nov 24.`,
-        '**Readiness at the time:** 3 of 10 gates ready, 3 at risk (QA and performance sign-off; Security and legal review; Support runbook and training). Launch Dec 10, go/no-go Dec 8.',
+        '**Readiness at the time:** 3 of 11 gates ready, 3 at risk (QA and performance sign-off; Security and legal review; Support runbook and training). Launch Dec 10, go/no-go Dec 8.',
         '**Exec update:** L1 is not ready.',
       ].join('\n\n'),
     );
@@ -32,7 +32,7 @@ describe('decisionUpdate', () => {
     expect(u.health).toBe('atRisk');
     expect(u.overrides).toBe(false);
     expect(u.body).toContain('**Conditions:** QA acceptance tests pass by Dec 12.');
-    expect(u.body).toContain('5 of 10 gates ready, 0 at risk.');
+    expect(u.body).toContain('5 of 11 gates ready, 0 at risk.');
   });
 
   it('bounds and cleans free text', () => {

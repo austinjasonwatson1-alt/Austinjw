@@ -18,7 +18,10 @@ import {
   type KeyResult,
   type KrStatus,
   type LaunchInfo,
+  teamKpis,
 } from '@/lib/readiness';
+import type { TrackerSnapshot } from '@/lib/tracker/types';
+import TeamKpis from './TeamKpis';
 import { cx } from './cx';
 
 const STATUS_CLASS: Record<KrStatus, string> = { on: 'krOn', risk: 'krRisk', off: 'krOff' };
@@ -124,10 +127,12 @@ function KrCard({
 
 export default function OkrsView({
   infos,
+  snap,
   live,
   onSelectLaunch,
 }: {
   infos: LaunchInfo[];
+  snap: Pick<TrackerSnapshot, 'issues' | 'asOf'>;
   live: boolean;
   onSelectLaunch: (id: string) => void;
 }) {
@@ -226,6 +231,7 @@ export default function OkrsView({
             </button>
           </div>
         )}
+        <TeamKpis teams={teamKpis(snap)} />
       </div>
     </section>
   );

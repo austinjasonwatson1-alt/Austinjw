@@ -13,18 +13,18 @@ const states = (id: string) => {
 };
 
 describe('gate scaling by tier', () => {
-  it('Tier 1 has 10 gates, Tier 2 has 7, Tier 3 has 3', () => {
-    expect(GATES.filter((g) => g.tiers.includes(1))).toHaveLength(10);
-    expect(GATES.filter((g) => g.tiers.includes(2))).toHaveLength(7);
-    expect(GATES.filter((g) => g.tiers.includes(3))).toHaveLength(3);
+  it('Tier 1 has 11 gates, Tier 2 has 8, Tier 3 has 4 (Field ready is on every launch)', () => {
+    expect(GATES.filter((g) => g.tiers.includes(1))).toHaveLength(11);
+    expect(GATES.filter((g) => g.tiers.includes(2))).toHaveLength(8);
+    expect(GATES.filter((g) => g.tiers.includes(3))).toHaveLength(4);
   });
 });
 
 describe('fresh demo data (prototype expected results)', () => {
-  it('L1 Triage Agent: 3 of 10 gates at risk, 3 ready, launch at risk, 16 days out', () => {
+  it('L1 Triage Agent: 3 of 11 gates at risk, 3 ready, launch at risk, 16 days out', () => {
     const s = fresh();
     const x = launchInfo(launch('L1'), s.issues, AS_OF);
-    expect(x.n).toBe(10);
+    expect(x.n).toBe(11);
     expect(x.risk).toBe(3);
     expect(x.ready).toBe(3);
     expect(x.state).toBe('risk');
@@ -44,25 +44,27 @@ describe('fresh demo data (prototype expected results)', () => {
       support: ['risk', 'No ticket exists'],
       price: ['ready', 'Done'],
       comms: ['prog', '1 open'], // due exactly on go/no-go day is not "after" it
+      field: ['prog', 'Brief opened by Sales 63%, CS 71%; needs 80%+'], // 14 days to go/no-go: not yet at risk
     });
   });
 
   it('other launches: L2 and L3 on track, L4 ready, L5 on track', () => {
     const s = fresh();
     const by = Object.fromEntries(s.launches.map((l) => [l.id, launchInfo(l, s.issues, AS_OF)]));
-    expect([by.L2.state, by.L2.ready, by.L2.n]).toEqual(['prog', 5, 10]);
-    expect([by.L3.state, by.L3.ready, by.L3.n]).toEqual(['prog', 3, 7]);
-    expect([by.L4.state, by.L4.ready, by.L4.n]).toEqual(['ready', 3, 3]);
-    expect([by.L5.state, by.L5.ready, by.L5.n]).toEqual(['prog', 0, 3]);
+    // Field ready: L3 and L4 passed (80%+ of Sales and CS opened the brief); L2 and L5 still in progress.
+    expect([by.L2.state, by.L2.ready, by.L2.n]).toEqual(['prog', 5, 11]);
+    expect([by.L3.state, by.L3.ready, by.L3.n]).toEqual(['prog', 4, 8]);
+    expect([by.L4.state, by.L4.ready, by.L4.n]).toEqual(['ready', 4, 4]);
+    expect([by.L5.state, by.L5.ready, by.L5.n]).toEqual(['prog', 0, 4]);
   });
 
   it('headline and KPIs', () => {
     const b = boardSummary(fresh());
-    expect(b.headline).toBe('L1 Triage Agent GA is at risk: 3 of 10 gates need action, 16 days out');
+    expect(b.headline).toBe('L1 Triage Agent GA is at risk: 3 of 11 gates need action, 16 days out');
     expect(b.sub).toBe('Go/no-go, the review where it is approved or held, is Dec 8. 4 of 5 launches on the calendar are on track or ready.');
     expect(b.kpis.map((k) => [k.value, k.tone])).toEqual([
       ['5', ''],
-      ['14/33', 'ok'],
+      ['16/38', 'ok'],
       ['1', 'hot'],
       ['85%', 'ok'],
     ]);
@@ -71,7 +73,7 @@ describe('fresh demo data (prototype expected results)', () => {
   it('is independent of the calendar date it is generated for', () => {
     const s = demoSnapshot('2027-02-27'); // crosses a month end and Feb
     expect(launchInfo(s.launches[0], s.issues, s.asOf).risk).toBe(3);
-    expect(boardSummary(s).kpis[1].value).toBe('14/33');
+    expect(boardSummary(s).kpis[1].value).toBe('16/38');
   });
 });
 
@@ -110,6 +112,25 @@ describe('gate rules', () => {
     const r = gateInfo(L, gate, [issue({ launchId: 'Y', status: 'blocked' }), issue({ gate: 'eng', status: 'blocked' })], AS_OF);
     expect(r.state).toBe('risk');
     expect(r.why).toBe('No ticket exists');
+  });
+});
+
+describe('Field ready gate', () => {
+  const field = GATES.find((g) => g.key === 'field')!;
+  const at = (name: string, daysOut: number) =>
+    gateInfo({ id: 'X', name, milestone: 'GA', tier: 1, launchDate: addDays(AS_OF, daysOut), pm: null }, field, [], AS_OF);
+
+  it('passes when 80%+ of Sales and of CS opened the brief', () =>
+    expect([at('Knowledge Graph API v2', 30).state, at('Knowledge Graph API v2', 30).why]).toEqual(['ready', 'Brief opened by Sales 88%, CS 92%']));
+  it('is in progress below 80% while go/no-go is more than a week out', () => expect(at('L1 Triage Agent', 10).state).toBe('prog'));
+  it('is at risk below 80% from a week before go/no-go', () => {
+    const g = at('L1 Triage Agent', 9); // go/no-go in 7 days
+    expect([g.state, g.why]).toEqual(['risk', 'Brief opened by Sales 63%, CS 71%; needs 80%+, go/no-go in 7 days']);
+  });
+  it('has no tickets and no time limit, and a launch with no field brief is flagged', () => {
+    expect(at('L1 Triage Agent', 30)).toMatchObject({ issues: [], overLimit: false });
+    expect([at('Unknown launch', 30).state, at('Unknown launch', 5).state]).toEqual(['prog', 'risk']);
+    expect(at('Unknown launch', 5).why).toBe('No field brief sent yet');
   });
 });
 
@@ -156,12 +177,13 @@ describe('rules brief', () => {
     expect(text).toContain('- QA and performance sign-off — LCH-126 — Tom Alvarez — blocked: Load test at 50k events per minute');
     expect(text).toContain('- Security and legal review — LCH-133 — Rachel Ng — overdue: Security review of agent action permissions');
     expect(text).toContain('- Support runbook and training — no ticket — Kara Singh — create and own it before Dec 8');
-    // Soonest first, max 4, no-due last
+    // Soonest first, max 4, no-due last; Field ready in progress takes the last slot (it has no tickets)
     const before = text.split('## Before go/no-go\n')[1].split('\n## ')[0].split('\n');
-    expect(before.map((l) => l.split(' ')[1])).toEqual(['LCH-114', 'LCH-117', 'LCH-121', 'LCH-142']);
+    expect(before.map((l) => l.split(' ')[1])).toEqual(['LCH-114', 'LCH-117', 'LCH-121', 'Field']);
+    expect(before[3]).toBe('- Field brief — Product Ops — opened by Sales 63%, CS 71%; needs 80%+ by Dec 8');
     expect(text).toContain('LCH-121 Fix duplicate incident merge on retry — unassigned — due Dec 4');
     expect(text).toContain(
-      'L1 Triage Agent (General availability, Tier 1) is at risk for Dec 10, with 3 of 10 readiness gates done. The risks are QA and performance sign-off; Security and legal review; Support runbook and training. Go/no-go is Dec 8, and we will confirm owners for each risk this week.',
+      'L1 Triage Agent (General availability, Tier 1) is at risk for Dec 10, with 3 of 11 readiness gates done. The risks are QA and performance sign-off; Security and legal review; Support runbook and training. Go/no-go is Dec 8, and we will confirm owners for each risk this week.',
     );
   });
 
@@ -169,7 +191,7 @@ describe('rules brief', () => {
     const s = fresh();
     expect(rulesBrief(launch('L4'), s)).toContain('GO — every gate is done.');
     expect(rulesBrief(launch('L4'), s)).toContain('- None.');
-    expect(rulesBrief(launch('L2'), s)).toContain('GO WITH CONDITIONS — no blockers, but 5 gates are still in progress.');
+    expect(rulesBrief(launch('L2'), s)).toContain('GO WITH CONDITIONS — no blockers, but 6 gates are still in progress.');
   });
 });
 

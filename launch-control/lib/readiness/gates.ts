@@ -1,5 +1,6 @@
 import { addDays, daysBetween } from '../dates';
 import type { GateKey, Issue, IssueStatus, Launch, Tier } from '../tracker/types';
+import { FIELD_GATE_TEAMS, FIELD_LEAD_DAYS, FIELD_THRESHOLD, fieldStats, share } from './field';
 
 export interface GateDef {
   key: GateKey;
@@ -11,9 +12,11 @@ export interface GateDef {
   limitDays: number;
   /** One-line "how to complete" (the SOP). */
   sop: string;
+  /** 'field': measured from the field brief (who opened it), not from tickets. */
+  kind?: 'field';
 }
 
-/** Readiness gates scaled by tier: Tier 1 → 10, Tier 2 → 7, Tier 3 → 3. */
+/** Readiness gates scaled by tier: Tier 1 → 11, Tier 2 → 8, Tier 3 → 4 (Field ready applies to every launch). */
 export const GATES: GateDef[] = [
   { key: 'prd', name: 'PRD and scope signed off', tiers: [1, 2], owner: 'Product manager', limitDays: 14, sop: 'Scope, success metrics and non-goals written in the PRD and signed off by the product lead.' },
   { key: 'eng', name: 'Engineering complete', tiers: [1, 2, 3], owner: 'Engineering lead', limitDays: 21, sop: 'All launch tickets merged and deployed behind the flag, with no open P1 bugs.' },
@@ -25,6 +28,7 @@ export const GATES: GateDef[] = [
   { key: 'support', name: 'Support runbook and training', tiers: [1, 2], owner: 'Support lead', limitDays: 10, sop: 'Runbook, macros and escalation path published; Servicing team briefed.' },
   { key: 'price', name: 'Pricing and packaging', tiers: [1], owner: 'Product marketing', limitDays: 14, sop: 'SKU, price and packaging approved and set up in billing.' },
   { key: 'comms', name: 'Customer comms', tiers: [1, 2], owner: 'Product marketing', limitDays: 14, sop: 'Customer announcement and in-app message approved and scheduled.' },
+  { key: 'field', name: 'Field ready', tiers: [1, 2, 3], owner: 'Product Ops', limitDays: 0, kind: 'field', sop: `Field brief sent to Sales, CS and Support; passes when ${FIELD_THRESHOLD}%+ of Sales and of CS have opened it.` },
 ];
 
 export const gateName = (key: GateKey | null): string | undefined => GATES.find((g) => g.key === key)?.name;
@@ -89,7 +93,25 @@ export const isOverdue = (i: Issue, asOf: string): boolean => i.status !== 'done
  * or due after go/no-go. Ready when every ticket is done. Otherwise in progress.
  * Reasons are checked in that order, so the first one found is the one reported.
  */
+/**
+ * Field ready: passes when 80%+ of Sales and of CS have opened the field brief. Below that it is at
+ * risk from a week before go/no-go (the field needs time to read and train), in progress before then.
+ */
+function fieldGateInfo(launch: Launch, gate: GateDef, asOf: string): GateInfo {
+  const stats = fieldStats(launch);
+  const toGo = daysBetween(asOf, goNoGoDate(launch));
+  const late = toGo <= FIELD_LEAD_DAYS;
+  const base = { gate, issues: [], done: 0, overIssues: [], overLimit: false };
+  if (!stats) return { ...base, state: late ? 'risk' : 'prog', why: 'No field brief sent yet' };
+  const counted = stats.filter((s) => FIELD_GATE_TEAMS.includes(s.team));
+  const opened = counted.map((s) => `${s.team} ${share(s.opened, s.people)}%`).join(', ');
+  if (counted.every((s) => share(s.opened, s.people) >= FIELD_THRESHOLD)) return { ...base, state: 'ready', why: `Brief opened by ${opened}` };
+  const why = `Brief opened by ${opened}; needs ${FIELD_THRESHOLD}%+`;
+  return late ? { ...base, state: 'risk', why: `${why}, go/no-go in ${Math.max(0, toGo)} days` } : { ...base, state: 'prog', why };
+}
+
 export function gateInfo(launch: Launch, gate: GateDef, issues: Issue[], asOf: string): GateInfo {
+  if (gate.kind === 'field') return fieldGateInfo(launch, gate, asOf);
   const its = issues.filter((i) => i.launchId === launch.id && i.gate === gate.key);
   const done = its.filter((i) => i.status === 'done').length;
   const open = its.filter((i) => i.status !== 'done');

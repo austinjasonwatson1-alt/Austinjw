@@ -12,12 +12,12 @@ describe('agent tools (prototype parity)', () => {
     expect(r.trace).toBe('list_launches · 5 launches');
     expect((r.result as unknown[])[0]).toEqual({
       id: 'L1', name: 'L1 Triage Agent', milestone: 'General availability', tier: 1,
-      launch_date: 'Dec 10', days_out: 16, state: 'At risk', gates_ready: '3/10',
+      launch_date: 'Dec 10', days_out: 16, state: 'At risk', gates_ready: '3/11',
     });
   });
   it('get_gates', () => {
     const r = runTool(snap, 'get_gates', { launch_id: 'L1' });
-    expect(r.trace).toBe('get_gates · L1 · 10 gates, 3 at risk');
+    expect(r.trace).toBe('get_gates · L1 · 11 gates, 3 at risk');
     const res = r.result as { go_no_go: string; gates: { gate: string; status: string; reason: string }[] };
     expect(res.go_no_go).toBe('Dec 8');
     expect(res.gates.find((g) => g.gate === 'Support runbook and training')).toEqual({

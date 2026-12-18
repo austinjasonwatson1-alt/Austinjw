@@ -2,6 +2,7 @@
 
 import { fmtDate } from '@/lib/dates';
 import { daysSinceUpdate, docsNotice, isOverdue, openDays, STALE_DAYS, STATUS_LABEL, type LaunchInfo, type RiskAlert } from '@/lib/readiness';
+import { fieldStats, share } from '@/lib/readiness/field';
 import type { Issue } from '@/lib/tracker/types';
 import { cx } from './cx';
 import ReviewList, { type Outcome } from './ReviewList';
@@ -183,24 +184,42 @@ export default function GatesPanel({
                 {g.overLimit && <span className={cx('overTag')}>Over time limit</span>}
                 {g.why}
               </span>
-              <span className={cx('gc')}>
-                {g.done}/{g.issues.length}
-              </span>
+              <span className={cx('gc')}>{g.gate.kind === 'field' ? 'brief' : `${g.done}/${g.issues.length}`}</span>
             </summary>
             <div className={cx('sopLine')}>
               <span>
                 <b>Owner</b> {g.gate.owner}
               </span>
-              <span className={g.overLimit ? cx('amberText') : undefined}>
-                <b>Limit</b> {g.gate.limitDays} days per ticket
-                {g.overLimit && ` · over: ${g.overIssues.map((i) => i.id).join(', ')}`}
-              </span>
+              {g.gate.kind === 'field' ? (
+                <span>
+                  <b>Measured by</b> who opened the field brief, not tickets
+                </span>
+              ) : (
+                <span className={g.overLimit ? cx('amberText') : undefined}>
+                  <b>Limit</b> {g.gate.limitDays} days per ticket
+                  {g.overLimit && ` · over: ${g.overIssues.map((i) => i.id).join(', ')}`}
+                </span>
+              )}
               <details className={cx('sopHow')}>
                 <summary>How to complete</summary>
                 <p>{g.gate.sop}</p>
               </details>
             </div>
-            {g.issues.length ? (
+            {g.gate.kind === 'field' ? (
+              <p className={cx('fieldGateNote')}>
+                {(fieldStats(L) ?? []).map((t) => `${t.team} ${t.opened} of ${t.people} opened (${share(t.opened, t.people)}%)`).join(' · ') ||
+                  'No field brief sent yet.'}{' '}
+                <a
+                  href="#field"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    document.getElementById('field')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                >
+                  Open field readiness
+                </a>
+              </p>
+            ) : g.issues.length ? (
               <ul>
                 {g.issues.map((i) => (
                   <IssueRow key={i.id} i={i} asOf={asOf} onCycle={onCycle} limitDays={g.gate.limitDays} />
@@ -217,7 +236,8 @@ export default function GatesPanel({
       )}
       <p className={cx('how')}>
         A gate is a checkpoint a launch must pass before go/no-go. It is at risk if a ticket is blocked, overdue or due after
-        go/no-go, or if nobody has filed a ticket for it. Bigger launches have more gates: Tier 1 has 10, Tier 2 has 7, Tier 3 has 3.
+        go/no-go, or if nobody has filed a ticket for it. Bigger launches have more gates: Tier 1 has 11, Tier 2 has 8, Tier 3 has 4.
+        Field ready is the one gate measured without tickets: it passes when 80%+ of Sales and CS have opened the field brief.
       </p>
     </div>
   );

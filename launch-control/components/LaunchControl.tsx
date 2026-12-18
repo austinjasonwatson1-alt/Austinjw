@@ -39,6 +39,7 @@ import type { Recorded } from './DecisionBar';
 import ApprovalsView from './ApprovalsView';
 import CatchUpView from './CatchUpView';
 import OkrsView from './OkrsView';
+import FieldReadiness, { type RegenerateResult } from './FieldReadiness';
 import DeliveryKpis from './DeliveryKpis';
 import { DRAFT_KIND_LABEL, type Draft, type DraftKind } from './DraftCard';
 import HygienePanel, { type LogEntry } from './HygienePanel';
@@ -53,7 +54,9 @@ const CACHE_KEY = (id: string) => `lc-brief-${id}`;
 const SOURCE_KEY = 'lc-source';
 /** sessionStorage: this browser session's clicks (drafts, approvals, decisions, sample-data edits) survive a reload. */
 const SESSION_KEY = 'lc-session-v1';
-const PASS_KEY = 'lc-pass'; // sessionStorage: forgotten when the browser session ends
+const PASS_KEY = 'lc-pass';
+/** localStorage: this browser dismissed the Start here panel (a per-viewer convenience only). */
+const START_KEY = 'lc-start-here-dismissed'; // sessionStorage: forgotten when the browser session ends
 const TOUR: TourStep[] = [
   { target: 'headline', title: 'The finding comes first', text: 'One line says which launch is at risk, how many readiness gates need action, and how many days are left.' },
   { target: 'calendar', title: 'Every launch on one calendar', text: 'Each bar runs from today to launch, built from its gates: blue ready, grey in progress, pink at risk. The white tick is go/no-go.' },
@@ -61,6 +64,7 @@ const TOUR: TourStep[] = [
   { target: 'alerts', title: 'Reach the owners', text: 'Draft one alert per at-risk ticket to its owner. Nothing is sent until a person confirms.' },
   { target: 'brief', title: 'The go/no-go brief', text: 'Claude reads the tracker with read-only tools and writes the recommendation, risks with owners, and an exec update. Every brief is checked against the data and the rules.' },
   { target: 'decision', title: 'A person makes the call', text: 'Record Go, Go with conditions or No-go. It is previewed, then posted as a status update with the numbers behind it.' },
+  { target: 'field', title: 'Get the field ready', text: 'A one-page field brief for Sales, CS and Support, written by Claude from the launch and its open risks, with what NOT to promise. Field ready is a gate: it passes when 80%+ of Sales and CS have opened the brief.' },
   { target: 'quality', title: 'Clean data, no cleanup', text: 'Find tickets with no owner, no date or no recent update, and fix the safe ones in one click. Every change is logged.' },
   { target: 'kpis', title: 'Numbers for leadership', text: 'Delivery KPIs from the tracker as it is today, each with a target.' },
   { target: 'tabs', title: 'Catch-up, Approvals and OKRs', text: 'Catch-up shows what shipped without telling Servicing and drafts one note. Approvals holds the drafts made automatically when work moves to review, so Docs and Servicing hear early. OKRs sketches how this work ladders up to company goals.' },
@@ -144,6 +148,7 @@ export default function LaunchControl() {
   const [passRequired, setPassRequired] = useState(false);
   const [dlg, setDlg] = useState<{ error?: string } | null>(null);
   const passRef = useRef<string | null>(null);
+  const [startHere, setStartHere] = useState(true);
   const askResolve = useRef<((v: string | null) => void) | null>(null);
   const agentCtl = useRef<AbortController | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
@@ -207,6 +212,22 @@ export default function LaunchControl() {
 
   useEffect(() => {
     try {
+      if (localStorage.getItem(START_KEY)) setStartHere(false);
+    } catch {
+      /* storage blocked: show it */
+    }
+  }, []);
+  const dismissStartHere = () => {
+    setStartHere(false);
+    try {
+      localStorage.setItem(START_KEY, '1');
+    } catch {
+      /* hidden for this visit only */
+    }
+  };
+
+  useEffect(() => {
+    try {
       passRef.current = sessionStorage.getItem(PASS_KEY);
     } catch {
       /* storage blocked: we'll ask */
@@ -262,6 +283,21 @@ export default function LaunchControl() {
     agentCtl.current?.abort();
     agentCtl.current = null;
     setRunning(false);
+  };
+
+  /** Field brief "Regenerate": Claude rewrites it from the data as it is now (passcode-guarded). */
+  const regenerateFieldBrief = async (launch: { id: string }): Promise<RegenerateResult> => {
+    if (!snap) return null;
+    const body = snap.source === 'linear' ? { launchId: launch.id, source: 'linear', asOf: snap.asOf } : { launchId: launch.id, snapshot: snap };
+    try {
+      const res = await postGuarded('/api/field-brief', body, AbortSignal.timeout(50_000));
+      if (!res) return null;
+      const j = (await res.json().catch(() => ({}))) as { brief?: RegenerateResult; error?: string };
+      if (res.ok && j && 'brief' in j) return j as RegenerateResult;
+      return { error: j.error ?? `http_${res.status}` };
+    } catch {
+      return { error: 'timeout' };
+    }
   };
 
   // Visitors without the passcode still see Claude's work: a saved agent run for the untouched demo data.
@@ -825,6 +861,7 @@ export default function LaunchControl() {
           {[
             ['gates', 'Gates'],
             ['brief', 'Brief'],
+            ['field', 'Field'],
             ['quality', 'Data quality'],
             ['kpis', 'KPIs'],
           ].map(([id, label]) => (
@@ -861,6 +898,7 @@ export default function LaunchControl() {
       {tab === 'okrs' && (
         <OkrsView
           infos={summary.infos}
+          snap={snap}
           live={live}
           onSelectLaunch={(id) => {
             select(id);
@@ -873,6 +911,21 @@ export default function LaunchControl() {
       <>
       <section className={cx('band')}>
         <div className={cx('wrap')}>
+          {startHere && (
+            <aside className={cx('startHere')} aria-label="Start here">
+              <div>
+                <b>Start here</b>
+                <ul>
+                  <li>Launch Control tracks whether every launch is ready: product, docs, Support, and the field.</li>
+                  <li>New: OKRs and team KPIs, plus field readiness for Sales and CS.</li>
+                  <li>Built with Claude Code. All data is sample data.</li>
+                </ul>
+              </div>
+              <button type="button" className={cx('startClose')} aria-label="Dismiss Start here" onClick={dismissStartHere}>
+                ✕
+              </button>
+            </aside>
+          )}
           {snap.notice && (
             <p className={cx('notice')} role="status">
               <b>Heads up:</b> {snap.notice}
@@ -955,9 +1008,18 @@ export default function LaunchControl() {
         </section>
       )}
 
+      {info && (
+        <section className={cx('band', 'bandTight')}>
+          <p className={cx('wrap', 'step')} id="field" data-tour="field">
+            <b>3</b> Get the field ready: Sales, CS and Support
+          </p>
+          <FieldReadiness info={info} snap={snap} agentAvailable={agentAvailable} onRegenerate={() => regenerateFieldBrief(info.launch)} />
+        </section>
+      )}
+
       <section className={cx('band', 'bandTight')}>
         <p className={cx('wrap', 'step')} id="quality" data-tour="quality">
-          <b>3</b> Keep the tracker data clean, so reports can come straight from it
+          <b>4</b> Keep the tracker data clean, so reports can come straight from it
         </p>
         <HygienePanel
           checks={checks}
@@ -973,7 +1035,7 @@ export default function LaunchControl() {
 
       <section className={cx('band', 'bandTight')}>
         <p className={cx('wrap', 'step')} id="kpis" data-tour="kpis">
-          <b>4</b> Track delivery, and show leadership the numbers
+          <b>5</b> Track delivery, and show leadership the numbers
         </p>
         <DeliveryKpis kpis={kpis} />
         <div className={cx('wrap')}>

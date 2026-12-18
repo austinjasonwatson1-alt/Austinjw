@@ -55,6 +55,7 @@ export function rulesBrief(
         : `no blockers, but ${prog.length} gate${prog.length > 1 ? 's are' : ' is'} still in progress.`;
 
   const riskLines = risk.map((g) => {
+    if (g.gate.kind === 'field') return `- ${g.gate.name} — field brief — ${g.gate.owner} — ${g.why.toLowerCase()}: get Sales and CS through it before ${fmtDate(x.goNoGo)}`;
     if (!g.issues.length) {
       const who = missingGateOwner(g.gate.key, launch, snap.teamLeads);
       return `- ${g.gate.name} — no ticket — ${who} — create and own it before ${fmtDate(x.goNoGo)}`;
@@ -68,6 +69,12 @@ export function rulesBrief(
     .sort((a, b) => (a.due ?? '9999-12-31').localeCompare(b.due ?? '9999-12-31'))
     .slice(0, 4)
     .map((i) => `- ${i.id} ${i.title} — ${owner(i)} — ${i.due == null ? 'no due date' : 'due ' + fmtDate(i.due)}`);
+  // Field ready has no tickets, so name it explicitly when it is still in progress (within the 4 bullets).
+  const field = prog.find((g) => g.gate.kind === 'field');
+  if (field) {
+    progLines.splice(3);
+    progLines.push(`- Field brief — ${field.gate.owner} — ${field.why.replace(/^Brief opened/, 'opened')} by ${fmtDate(x.goNoGo)}`);
+  }
 
   const exec =
     `${launch.name} (${launch.milestone}, Tier ${launch.tier}) is ${STATE_LABEL[x.state].toLowerCase()} for ${fmtDate(launch.launchDate)}, ` +

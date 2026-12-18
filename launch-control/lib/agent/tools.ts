@@ -88,9 +88,14 @@ export function runTool(snap: TrackerSnapshot, name: string, input: unknown): To
             gate: g.gate.name,
             status: GATE_STATUS_LABEL[g.state],
             reason: g.why,
-            done: `${g.done}/${g.issues.length}`,
-            // A gate nobody filed a ticket for: who should create and own it (that function's lead, else the PM).
-            ...(g.issues.length ? {} : { suggested_owner: missingGateOwner(g.gate.key, l, snap.teamLeads) }),
+            ...(g.gate.kind === 'field'
+              ? // Measured from the field brief (share of Sales and CS who opened it), never from tickets.
+                { measured_by: 'field brief, not tickets', owner: g.gate.owner }
+              : {
+                  done: `${g.done}/${g.issues.length}`,
+                  // A gate nobody filed a ticket for: who should create and own it (that function's lead, else the PM).
+                  ...(g.issues.length ? {} : { suggested_owner: missingGateOwner(g.gate.key, l, snap.teamLeads) }),
+                }),
           })),
         },
       };

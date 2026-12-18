@@ -2,6 +2,7 @@ import { LinearClient } from '@linear/sdk';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import type { NextRequest } from 'next/server';
 import { toAgentError } from '@/lib/agent/run';
+import { savedFieldBrief } from '@/lib/agent/fieldBrief';
 import { SAMPLE_LAUNCH_IDS, savedSampleBrief } from '@/lib/agent/sampleBrief';
 import { addDays } from '@/lib/dates';
 import { applyRestore, planRestore } from '@/lib/tracker/linear-restore';
@@ -16,7 +17,7 @@ const digest = (s: string) => createHash('sha256').update(s).digest();
  * GET /api/cron/daily  (Vercel Cron, once a day; see vercel.json)
  * Keeps the demo ready without anyone touching it:
  *  1. re-dates the seeded sample launches and tickets in Linear to today (only those, matched by name);
- *  2. writes today's and tomorrow's saved Claude briefs, so the first visitor doesn't wait.
+ *  2. writes today's and tomorrow's saved Claude briefs (go/no-go and field), so the first visitor doesn't wait.
  * Requires CRON_SECRET: Vercel sends it as a Bearer token on scheduled runs.
  */
 export async function GET(req: NextRequest) {
@@ -42,10 +43,12 @@ export async function GET(req: NextRequest) {
 
   const briefs = (async () => {
     if (!process.env.ANTHROPIC_API_KEY) return { skipped: 'no_key' };
-    const jobs = [today, addDays(today, 1)].flatMap((d) => SAMPLE_LAUNCH_IDS.map((l) => ({ l, d })));
+    const jobs = [today, addDays(today, 1)].flatMap((d) =>
+      SAMPLE_LAUNCH_IDS.flatMap((l) => [() => savedSampleBrief(l, d), () => savedFieldBrief(l, d)]),
+    );
     const results = await Promise.all(
-      jobs.map(({ l, d }) =>
-        savedSampleBrief(l, d).then(
+      jobs.map((run) =>
+        run().then(
           () => 'ok',
           (e) => toAgentError(e, new AbortController().signal).code,
         ),
