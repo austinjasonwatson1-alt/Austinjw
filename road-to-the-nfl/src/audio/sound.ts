@@ -37,6 +37,12 @@ class SoundEngine {
       this.master = ctx.createGain();
       this.master.gain.value = this.muted ? 0 : CONFIG.audio.master;
       this.master.connect(comp);
+      // Stadium echo: a short synthetic hall on a send.
+      const verb = ctx.createConvolver();
+      verb.buffer = this.makeImpulse(2.4);
+      const wet = ctx.createGain();
+      wet.gain.value = CONFIG.audio.reverb;
+      this.master.connect(verb).connect(wet).connect(comp);
       this.pink = this.makeNoise(4, 'pink');
       this.brown = this.makeNoise(4, 'brown');
       this.startCrowd();
@@ -53,6 +59,22 @@ class SoundEngine {
     }
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(this.muted ? 0 : CONFIG.audio.master, this.ctx.currentTime, 0.05);
     return this.muted;
+  }
+
+  private makeImpulse(seconds: number): AudioBuffer {
+    const ctx = this.ctx!;
+    const n = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < n; i++) {
+        const t = i / n;
+        // Early reflections off the stands, then a smooth tail.
+        const early = i < ctx.sampleRate * 0.08 && Math.random() < 0.004 ? 0.8 : 0;
+        d[i] = ((Math.random() * 2 - 1) * 0.5 + early) * Math.pow(1 - t, 3.2);
+      }
+    }
+    return buf;
   }
 
   private makeNoise(seconds: number, kind: 'pink' | 'brown'): AudioBuffer {
@@ -389,6 +411,154 @@ class SoundEngine {
       vib.start(st);
       o.stop(st + 1.2);
       vib.stop(st + 1.2);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Music: brass, drums and bells for the big moments.
+
+  /** One brass note: detuned saws through a filter that opens on the attack. */
+  private brass(t: number, freq: number, dur: number, amp: number) {
+    const ctx = this.ctx!;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 1.2;
+    f.frequency.setValueAtTime(freq * 1.2, t);
+    f.frequency.exponentialRampToValueAtTime(freq * 6, t + 0.06);
+    f.frequency.exponentialRampToValueAtTime(freq * 3, t + Math.max(0.1, dur));
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(amp, t + 0.04);
+    g.gain.setValueAtTime(amp * 0.8, t + Math.max(0.05, dur - 0.06));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.25);
+    f.connect(g).connect(this.master!);
+    for (const det of [-7, 0, 6]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = freq;
+      o.detune.value = det;
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 5.2;
+      const va = ctx.createGain();
+      va.gain.value = freq * 0.004;
+      vib.connect(va).connect(o.frequency);
+      o.connect(f);
+      o.start(t);
+      vib.start(t);
+      o.stop(t + dur + 0.3);
+      vib.stop(t + dur + 0.3);
+    }
+  }
+
+  private timpani(t: number, freq: number, amp: number) {
+    this.tone(t, 'sine', freq * 1.5, freq, 0.08, amp, 0.004, 0.9);
+    this.noiseBurst(t, 'lowpass', 400, 0.7, amp * 0.5, 0.003, 0.25, this.brown!);
+  }
+
+  private snare(t: number, amp: number) {
+    this.noiseBurst(t, 'bandpass', 2600, 0.7, amp, 0.002, 0.11);
+    this.tone(t, 'triangle', 220, 160, 0.05, amp * 0.5, 0.002, 0.08);
+  }
+
+  private cymbal(t: number, amp: number) {
+    this.noiseBurst(t, 'highpass', 5200, 0.5, amp, 0.004, 1.8);
+    this.noiseBurst(t, 'bandpass', 8000, 1.2, amp * 0.5, 0.002, 1.2);
+  }
+
+  /** A bell, for each line in the record book. */
+  chime(step = 0) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const f = [1046.5, 1318.5, 1568, 2093][step % 4];
+    for (const [m, a, d] of [[1, 0.22, 1.4], [2.76, 0.08, 0.8], [5.4, 0.04, 0.5]] as const) this.tone(t, 'sine', f * m, f * m, d, a, 0.003, d);
+  }
+
+  /**
+   * Brass fanfares. record: a pickup into a big chord. title: the full championship call.
+   * award: a warm rising chord. win: a short stab (playoff wins, clutch kicks).
+   */
+  fanfare(kind: 'record' | 'title' | 'award' | 'win') {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.05;
+    const A = CONFIG.audio.fanfare;
+    const N = { G3: 196, C4: 261.6, E4: 329.6, G4: 392, A4: 440, B4: 493.9, C5: 523.3, D5: 587.3, E5: 659.3, F5: 698.5, G5: 784, A5: 880, C6: 1046.5 };
+    const chord = (at: number, notes: number[], dur: number, amp = A) => notes.forEach((n) => this.brass(at, n, dur, amp / Math.sqrt(notes.length)));
+    if (kind === 'win') {
+      chord(t, [N.C4, N.E4, N.G4], 0.18);
+      chord(t + 0.22, [N.E4, N.G4, N.C5], 0.7);
+      this.timpani(t + 0.22, 98, 0.5);
+      return;
+    }
+    if (kind === 'award') {
+      [N.C5, N.E5, N.G5].forEach((n, i) => this.brass(t + i * 0.16, n, 0.3, A * 0.5));
+      chord(t + 0.5, [N.C4, N.E4, N.G4, N.C5], 1.4, A * 0.9);
+      this.cymbal(t + 0.5, 0.18);
+      return;
+    }
+    if (kind === 'record') {
+      [N.G4, N.C5, N.E5].forEach((n, i) => this.brass(t + i * 0.13, n, 0.12, A * 0.55));
+      chord(t + 0.4, [N.C4, N.G4, N.C5, N.E5, N.G5], 1.5);
+      this.timpani(t + 0.4, 98, 0.7);
+      this.cymbal(t + 0.4, 0.3);
+      for (let i = 0; i < 6; i++) this.snare(t + i * 0.065, 0.12 + i * 0.03);
+      return;
+    }
+    // Title: drum roll, two calls, a held final chord with timpani.
+    for (let i = 0; i < 18; i++) this.snare(t + i * 0.05, 0.08 + (i / 18) * 0.22);
+    const p1 = t + 0.95;
+    [N.G4, N.G4, N.G4].forEach((n, i) => this.brass(p1 + i * 0.17, n, 0.12, A * 0.6));
+    chord(p1 + 0.52, [N.C4, N.C5, N.E5], 0.75);
+    this.timpani(p1 + 0.52, 98, 0.8);
+    const p2 = p1 + 1.35;
+    [N.A4, N.A4, N.A4].forEach((n, i) => this.brass(p2 + i * 0.17, n, 0.12, A * 0.6));
+    chord(p2 + 0.52, [N.D5, N.F5, N.A5], 0.6);
+    this.timpani(p2 + 0.52, 110, 0.7);
+    const p3 = p2 + 1.25;
+    chord(p3, [N.B4, N.D5, N.G5], 0.35);
+    chord(p3 + 0.4, [N.C4, N.G4, N.C5, N.E5, N.G5, N.C6], 2.4, A * 1.15);
+    for (let i = 0; i < 10; i++) this.timpani(p3 + 0.4 + i * 0.06, 98, 0.25 + i * 0.04);
+    this.cymbal(p3 + 0.4, 0.45);
+  }
+
+  /** The band after a home make (high school and college): a quick fight-song hit. */
+  bandHit() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.25;
+    const A = CONFIG.audio.band;
+    const riff: [number, number, number][] = [
+      [0, 392, 0.12],
+      [0.15, 523.3, 0.12],
+      [0.3, 659.3, 0.12],
+      [0.45, 784, 0.45],
+    ];
+    for (const [dt, f, d] of riff) {
+      this.brass(t + dt, f, d, A * 0.6);
+      this.brass(t + dt, f / 2, d, A * 0.4);
+      this.snare(t + dt, A * 0.5);
+    }
+    this.timpani(t + 0.45, 98, A * 1.2);
+    this.cymbal(t + 0.45, A * 0.5);
+  }
+
+  /** Stadium air horn (NFL home makes in big moments). */
+  horn() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.1;
+    for (const f of [233, 294, 349]) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = f;
+      const lp = this.ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 1800;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.09, t + 0.05);
+      g.gain.setValueAtTime(0.09, t + 1.1);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
+      o.connect(lp).connect(g).connect(this.master!);
+      o.start(t);
+      o.stop(t + 1.6);
     }
   }
 

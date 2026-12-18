@@ -66,10 +66,17 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
   offers, the draft or undrafted free agency, contracts, hot seats, cuts and tryouts, aging from your mid-thirties,
   honors, titles and a Hall of Fame verdict.
 - **Big moments:** game-winning, game-tying and go-ahead kicks get a celebration: the team mobs you, confetti,
-  fireworks and your name on the video board.
+  fireworks, brass from the sound system and your name on the video board. Home makes in high school and college get
+  a hit from the band.
 - **Records:** school, program, conference, college football (FBS) and NFL record books (real FBS and NFL marks, no
-  names), with callouts when you pass one. College kicks count toward all three college books at once.
-- **Long kicks:** drives can stall as far out as a 72-yard try. A big leg with overdrive and a tailwind can make one, and
+  names). A record-breaking make gets a full-screen "NEW SCHOOL RECORD!" call that lists every book it breaks and the
+  old mark, a fanfare and a chime per record. Beating your own record counts too. The postgame record book card lists
+  each record, milestone and game-winner. College kicks count toward all three college books at once.
+- **Championships:** win a title game and a trophy takeover fills the screen (a cup for state, a crystal ball for the
+  national title, the silver trophy for the Super Bowl) with confetti, fireworks and a fanfare. Playoff wins get an
+  "Advancing" banner and the season review shows titles and honors as gold badges.
+- **Long kicks:** a 99-power leg carries about 72 yards (a 40-power leg about 42). Drives can stall as far out as a
+  74-yard try. A big leg with overdrive and a tailwind can make one, and
   the coach will let you try if he trusts you, asks you, or it is the last play.
 - **Your call:** near the edge of his range the coach asks if you can make it. Back it up and trust soars; miss and it
   craters. Pick a high kick (clears the rush, drifts more) or a low one (cuts the wind, easier to block) with ↑ ↓.

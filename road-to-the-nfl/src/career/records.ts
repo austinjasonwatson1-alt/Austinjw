@@ -142,6 +142,9 @@ function updateBook(c: Career, book: RecordBook, kicks: KickLog[], seasonFgm: nu
       e.brokenYear = c.year;
       const unit = e.kind === 'longest' ? ` (${e.mine} yards)` : ` (${e.mine})`;
       calls.push({ scope: book.scope, text: `NEW ${bookName(book).toUpperCase()} RECORD: ${e.label.toLowerCase()}${unit}, passing ${e.value}.` });
+    } else if (e.kind === 'longest' && e.mine > Math.max(before, e.value)) {
+      // Longer than your own record (or a mark you'd already passed): the in-kick call says so, and so does the postgame.
+      calls.push({ scope: book.scope, text: `NEW ${bookName(book).toUpperCase()} RECORD: ${e.label.toLowerCase()} (${e.mine} yards), passing ${before > e.value ? `your own ${before}` : e.value}.` });
     }
   }
   return calls;

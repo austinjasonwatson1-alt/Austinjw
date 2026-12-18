@@ -1,4 +1,5 @@
 // Career Home tab: the season card, what's next (camp, offers, draft, games), first-day explainer, things to chase.
+import { AwardBadges } from '../../ui/Celebrate';
 import { type CSSProperties } from 'react';
 import { sound } from '../../audio/sound';
 import { CONFIG } from '../../config';
@@ -280,7 +281,7 @@ export function NextUp({ c, setC, setOverlay, goSkills }: { c: Career; setC: (c:
     const l = p.line;
     return (
       <Next eyebrow={`${l.year} season review`} title={`${l.label} season${l.postseason && l.postseason !== 'No postseason' ? ` · ${l.postseason}` : ''}`} body={p.notes.join(' · ')}>
-        {l.honors.length > 0 && <div className="honor-row">{l.honors.map((h) => <span key={h} className="chip">{h}</span>)}</div>}
+        <AwardBadges honors={l.honors} title={/Champion/.test(l.postseason) ? `${c.team?.name ?? ''} · ${l.postseason}` : null} />
         <button className="primary" onClick={() => done(afterReview(c))}>
           On to the offseason
         </button>

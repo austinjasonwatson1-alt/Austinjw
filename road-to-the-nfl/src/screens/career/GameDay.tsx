@@ -13,6 +13,7 @@ import { KickScene } from '../../kick/KickScene';
 import { describeWind, kickoffGoalLineYd, type KickoffInfo, type KickoffType, type KickSetup } from '../../kick/physics';
 import { longTargets } from '../../career/records';
 import { ScoreBug } from './ScoreBug';
+import { Confetti, RecordBookCard, TitleCelebration } from '../../ui/Celebrate';
 
 interface Props {
   career: Career;
@@ -387,14 +388,50 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
   const accent = accentFor(career.team);
   const fgs = r.kicks.filter((k) => !k.xp);
   const xps = r.kicks.filter((k) => k.xp);
+  // Big news from this game: a title, a playoff win, records, milestones, a game-winner.
+  const newTitle = after0.titles.length > career.titles.length ? after0.titles[after0.titles.length - 1].replace(/^\d{4} /, '') : null;
+  const nextGame = after0.schedule.length > career.schedule.length ? after0.schedule[after0.schedule.length - 1] : null;
+  const advancing = nextGame?.playoff ? nextGame.label ?? null : null;
+  const advanceWord = g.playoff ? 'Advancing' : 'Playoff bound';
+  const [showTitle, setShowTitle] = useState(!!newTitle);
+  const titleCase = (w: string) => w.split(' ').map((x) => (x.length <= 3 ? x : x[0] + x.slice(1).toLowerCase())).join(' ');
+  const pretty = (n: string) => n.replace(/^MILESTONE: /, '').replace(/^NEW (.+?) RECORD:/, (_m, w: string) => `New ${titleCase(w)} record:`);
+  const book = [
+    ...(newTitle ? [{ text: `${career.team!.name}: ${newTitle}`, kind: 'title' as const }] : []),
+    ...summary.notes.filter((n) => n.startsWith('Game-winning')).map((n) => ({ text: n, kind: 'clutch' as const })),
+    ...summary.notes.filter((n) => n.startsWith('NEW ')).map((n) => ({ text: pretty(n), kind: 'record' as const })),
+    ...summary.notes.filter((n) => n.startsWith('MILESTONE')).map((n) => ({ text: pretty(n), kind: 'milestone' as const })),
+  ];
+  const otherNotes = summary.notes.filter((n) => !n.startsWith('NEW ') && !n.startsWith('MILESTONE') && !n.startsWith('Game-winning'));
+  const colors = [career.team!.primary, career.team!.secondary, '#f2c94c', '#ffffff'];
+  const myFg = `${fgs.filter((k) => k.made).length}/${fgs.length} field goals, ${xps.filter((k) => k.made).length}/${xps.length} extra points`;
   return (
     <div className="screen panel-screen" style={{ '--accent': accent } as CSSProperties}>
+      {showTitle && newTitle && (
+        <TitleCelebration
+          level={career.level}
+          title={newTitle}
+          team={career.team!.name}
+          line={`${career.team!.short} ${r.us}, ${g.opp.short} ${r.them}${r.ot ? ' (OT)' : ''} · You: ${myFg}`}
+          colors={colors}
+          onClose={() => setShowTitle(false)}
+        />
+      )}
+      {(newTitle || book.some((b) => b.kind === 'record')) && !showTitle && <Confetti colors={colors} count={50} />}
       <div className="panel-wrap">
         <div className="eyebrow">{g.label ?? `Week ${g.week}`} · Final</div>
         <h1 className={`panel-title ${won ? '' : 'loss'}`}>
           {won ? 'Win' : r.us < r.them ? 'Loss' : 'Tie'} · {career.team!.short} {r.us}, {g.opp.short} {r.them}
           {r.ot ? ' (OT)' : ''}
         </h1>
+        {newTitle && (
+          <div className="banner-title">
+            <span aria-hidden="true">🏆 </span>
+            {career.team!.name} · {newTitle}
+          </div>
+        )}
+        {advancing && <AdvanceBanner label={advancing} word={advanceWord} />}
+        {!showTitle && <RecordBookCard items={book} heading={newTitle ? 'Championship day' : 'Record book'} />}
         <div className="post-grid">
           <section className="card">
             <h2>Your kicks</h2>
@@ -444,9 +481,9 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
             <PointBar points={after.points} from={after.points - summary.pointsEarned} />
             <h2>Coach trust</h2>
             <TrustMeter value={summary.trustAfter} before={summary.trustBefore} />
-            {summary.notes.length > 0 && (
+            {otherNotes.length > 0 && (
               <ul className="notes">
-                {summary.notes.map((n, i) => (
+                {otherNotes.map((n, i) => (
                   <li key={i} className={n.startsWith('NEW ') || n.startsWith('MILESTONE') ? 'rec-note' : n.startsWith('Game-winning') ? 'gw-note' : ''}>
                     {n}
                   </li>
@@ -526,6 +563,21 @@ export function TrustMeter({ value, before }: { value: number; before?: number }
         {d !== 0 && <span className={d > 0 ? 'good' : 'miss'}> {d > 0 ? `+${d}` : d}</span>}
         <span className="trust-lbl"> {value >= 75 ? 'Full trust: long tries and big moments' : value >= 45 ? 'Steady' : value >= 20 ? 'Shaky: he may pass on long kicks' : 'On thin ice'}</span>
       </div>
+    </div>
+  );
+}
+
+/** "Advancing to the State Semifinal", with a brass stab. */
+function AdvanceBanner({ label, word }: { label: string; word: string }) {
+  const once = useRef(false);
+  useEffect(() => {
+    if (once.current) return;
+    once.current = true;
+    sound.fanfare('win');
+  }, []);
+  return (
+    <div className="banner-advance">
+      <span className="ba-k">{word}</span> {label}
     </div>
   );
 }

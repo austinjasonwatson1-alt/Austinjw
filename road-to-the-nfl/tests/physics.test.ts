@@ -39,7 +39,7 @@ describe('ratings', () => {
   it('interpolate between rating 40 and 99', () => {
     expect(rate(40, { r40: 10, r99: 20 })).toBe(10);
     expect(rate(99, { r40: 10, r99: 20 })).toBe(20);
-    expect(maxRangeYd({ ...k, power: 40 })).toBeCloseTo(40);
+    expect(maxRangeYd({ ...k, power: 40 })).toBeCloseTo(CONFIG.ratings.maxRangeYd.r40);
   });
 
   it('overdrive shrinks the sweet spot and adds speed', () => {

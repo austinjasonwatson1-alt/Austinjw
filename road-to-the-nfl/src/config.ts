@@ -100,7 +100,7 @@ export const CONFIG = {
   },
 
   ratings: {
-    maxRangeYd: { r40: 40, r99: 68 }, // calm-day full-power range (Power); overdrive and a tailwind add more
+    maxRangeYd: { r40: 42, r99: 72 }, // calm-day full-power range (Power); overdrive and a tailwind add more
     sweetSpotHalf: { r40: 0.065, r99: 0.16 }, // half-width of the sweet spot, in meter units (Accuracy)
     windEffect: { r40: 1.0, r99: 0.6 }, // multiplier on wind push (Wind control)
     driftSigmaDeg: { r40: 0.8, r99: 0.12 }, // random drift on a well-struck kick (Consistency)
@@ -244,7 +244,7 @@ export const CONFIG = {
       nfl: { td: 0.235, fgChance: 0.21, turnover: 0.11, safety: 0.004 },
       strengthEffect: 0.0045, // per point of offense-minus-defense strength
       twoMinuteFgBoost: 0.18, // late-game drives settle for kicks more often
-      stallYardline: [3, 55], // where a stalled drive ends (opponent's yard line); 55 = a 72-yard try
+      stallYardline: [3, 57], // where a stalled drive ends (opponent's yard line); 57 = a 74-yard try
       stallShape: 1.5, // higher = long tries rarer
       oppKickerRating: { hs: 45, college: 62, nfl: 78 },
       autoXpRating: true,
@@ -417,6 +417,9 @@ export const CONFIG = {
     crowdFlight: 0.5, // swell while the ball is in the air
     roar: 1.0,
     groan: 0.75,
+    reverb: 0.22, // stadium echo on everything
+    fanfare: 0.42, // brass for records, titles and awards
+    band: 0.3, // high school and college bands after a home make
   },
 
   presentation: {

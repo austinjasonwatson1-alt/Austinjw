@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { CONFIG } from '../config';
+import { CONFIG, type LevelKey } from '../config';
 import { Rng } from '../sim/rng';
 import { blendCameras, type Camera } from './camera';
 import type { Scene3D } from './scene3d';
@@ -151,12 +151,14 @@ function slowScale(fi: number, decideIndex: number): number {
 }
 
 /** The crowd and the posts react the moment the result is known. */
-function react(r: KickResult, home: boolean) {
+function react(r: KickResult, home: boolean, level: LevelKey, game: boolean) {
   if (r.outcome === 'GOOD_UPRIGHT' || r.outcome === 'UPRIGHT_NO' || r.outcome === 'GOOD_CROSSBAR' || r.outcome === 'CROSSBAR_NO') sound.clang();
   if (r.outcome === 'BLOCKED') sound.block();
   // On the road the crowd is against you: they groan at your makes and roar at your misses.
   if (r.made === home) sound.roar(r.slowMo ? 1.3 : 1);
   else sound.groan();
+  // The home band answers a make in high school and college.
+  if (game && home && r.made && level !== 'nfl') sound.bandHit();
 }
 
 const HASH_LABEL = { L: 'Left hash', M: 'Middle', R: 'Right hash' } as const;
@@ -297,8 +299,9 @@ export function KickScene(props: Props) {
     : { y: goalPlaneY(setup.distanceYd), z: 14, range: CONFIG.meters.aimRangeFt, start: 0 };
   const lastName = kickerName.split(' ').slice(-1)[0].toUpperCase();
   const targets = props.recordLong ? (Array.isArray(props.recordLong) ? props.recordLong : [props.recordLong]) : [];
-  // The biggest record this distance would break, if any.
-  const recordHit = targets.find((t) => setup.distanceYd > t.value) ?? null;
+  // Every record this distance would break, biggest first.
+  const recordsHit = targets.filter((t) => setup.distanceYd > t.value);
+  const recordHit = recordsHit[0] ?? null;
   const isRecord = (r: KickResult) => !!recordHit && r.made && !props.cardTitle?.startsWith('Extra');
   let clutch = props.clutch ?? null;
   if (import.meta.env.DEV) {
@@ -372,7 +375,12 @@ export function KickScene(props: Props) {
       return;
     }
     if (ui.phase === 'flight' && !ui.called) setCaption(inFlight(boothCtx, seed, rt.current.trajectory));
-    if (ui.called && ui.result) setCaption(afterKick(boothCtx, ui.result, seed));
+    if (ui.called && ui.result) {
+      if (isRecord(ui.result) && recordHit) {
+        const others = recordsHit.length > 1 ? ` That breaks ${recordsHit.length} record books.` : '';
+        setCaption({ who: 'Play-by-play', text: `From ${setup.distanceYd}… a new ${recordHit.scope} record!${others} History for ${kickerName}!` });
+      } else setCaption(afterKick(boothCtx, ui.result, seed));
+    }
   }, [ui.phase, ui.called]);
 
   const setPhase = (p: Phase) => {
@@ -406,9 +414,10 @@ export function KickScene(props: Props) {
         s.accuracyLocked = s.accuracy;
         // Dev-only hook so automated checks can force a strike (never in a build).
         if (import.meta.env.DEV) {
-          const force = (window as unknown as { __rtnForce?: { accuracy?: number; aimX?: number; badSnap?: boolean } }).__rtnForce;
+          const force = (window as unknown as { __rtnForce?: { accuracy?: number; aimX?: number; power?: number; badSnap?: boolean } }).__rtnForce;
           if (force?.accuracy !== undefined) s.accuracyLocked = force.accuracy;
           if (force?.aimX !== undefined) s.aimX = force.aimX;
+          if (force?.power !== undefined) s.powerLocked = force.power;
           if (force?.badSnap) s.badSnap = true;
         }
         if (s.badSnap) {
@@ -629,13 +638,17 @@ export function KickScene(props: Props) {
         spin = fi * 0.42;
         if (s.decidedAt === null && i >= r.decideIndex) {
           s.decidedAt = t;
-          react(r, cb.current.home);
+          react(r, cb.current.home, cb.current.setup.level, cb.current.mode === 'game');
           cb.current.onResult(r);
-          if (r.made && (cb.current.clutch || cb.current.isRecord(r))) {
+          const rec = r.made && cb.current.isRecord(r);
+          if (r.made && (cb.current.clutch || rec)) {
             s.celebrateAt = t;
             s.shakeUntil = t + 0.5;
+            // Your moment gets the brass wherever you are; fireworks and the horn are the home crowd's.
+            sound.fanfare(rec ? 'record' : 'win');
             if (cb.current.home) {
               sound.roar(1.5);
+              if (cb.current.setup.level === 'nfl') sound.horn();
               for (const ft of FIREWORK_TIMES) timers.current.push(window.setTimeout(() => sound.firework(), ft * 1000));
             }
             setUi((u) => ({ ...u }));
@@ -760,7 +773,7 @@ export function KickScene(props: Props) {
                 ? `${lastName} TIES IT!`
                 : cb.current.clutch === 'lead'
                   ? 'GO-AHEAD KICK!'
-                  : 'NEW RECORD!',
+                  : `NEW ${(recordHit?.scope ?? '').toUpperCase()} RECORD!`.replace('  ', ' '),
         endzone: props.endzone ?? '',
         venue: cb.current.venue,
         snapT: s.phase === 'snap' && s.snapAt !== null ? t - s.snapAt : null,
@@ -827,13 +840,21 @@ export function KickScene(props: Props) {
           : '';
   const koInfo = ui.result?.ko ?? null;
   const baseCall = ui.called && ui.result ? (koInfo ? { big: koInfo.call, good: koInfo.good } : callText(ui.result)) : null;
+  const recordMade = !!(ui.called && ui.result && isRecord(ui.result) && recordHit);
   const call =
     baseCall && ui.result?.made && clutch
       ? { big: clutch === 'winner' ? `${lastName} WINS IT!` : clutch === 'tie' ? `${lastName} TIES IT!` : `${lastName} PUTS THEM AHEAD!`, good: true, clutch: true }
-      : baseCall
-        ? { ...baseCall, clutch: false }
-        : null;
-  const recordCall = ui.called && ui.result && isRecord(ui.result) && recordHit ? `New ${recordHit.scope} record · ${setup.distanceYd} yards` : null;
+      : baseCall && recordMade
+        ? { big: `NEW ${recordHit!.scope.toUpperCase()} RECORD!`, good: true, clutch: true }
+        : baseCall
+          ? { ...baseCall, clutch: false }
+          : null;
+  const recordCall = recordMade ? `New ${recordHit!.scope} record · ${setup.distanceYd} yards` : null;
+  // A bell for each record book, in time with the badges.
+  useEffect(() => {
+    if (!recordMade) return;
+    recordsHit.forEach((_, i) => timers.current.push(window.setTimeout(() => sound.chime(i), 900 + i * 250)));
+  }, [recordMade]);
   const level = CONFIG.levels[setup.level];
 
   // What a screen reader hears: the situation, each step, and the call.
@@ -1043,7 +1064,16 @@ export function KickScene(props: Props) {
       {call && ui.result && !replaying && (
         <div className={`call ${call.good ? 'good' : 'miss'} ${call.clutch ? 'clutch' : ''}`} key={seed}>
           <div className="call-big">{call.big}</div>
-          {recordCall && <div className="call-record">{recordCall}</div>}
+          {recordMade && (
+            <div className="call-records">
+              {recordsHit.map((r, i) => (
+                <div key={r.scope} className="call-record" style={{ animationDelay: `${0.3 + i * 0.25}s` }}>
+                  <span aria-hidden="true">★ </span>
+                  {r.scope} record · was {r.value}
+                </div>
+              ))}
+            </div>
+          )}
           <div className="call-sub">{koInfo ? koInfo.sub : detailText(ui.result, setup, !!props.leftFoot)}</div>
           {call.good && !koInfo && props.pointsOnMake ? <div className="call-pts">+{props.pointsOnMake.toFixed(1)} skill points</div> : null}
           {ui.phase === 'result' && mode === 'game' && (

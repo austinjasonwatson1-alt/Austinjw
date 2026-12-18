@@ -15,15 +15,17 @@ describe('record book', () => {
     expect(b.entries.find((e) => e.kind === 'careerPts')!.value).toBe(2673);
   });
 
-  it('calls out a record once when you pass it', () => {
+  it('calls out a record when you pass it, and again only when you beat your own mark', () => {
     const c = newCareer(1, profile, 3);
     const longest = c.records!.entries.find((e) => e.kind === 'longest')!;
     const calls1 = updateRecords(c, [fg(longest.value + 1)], 1);
     expect(calls1.some((x) => x.text.includes('longest field goal'))).toBe(true);
     expect(longest.brokenYear).toBe(c.year);
     const calls2 = updateRecords(c, [fg(longest.value + 3)], 2);
-    expect(calls2.some((x) => x.text.includes('longest'))).toBe(false);
+    expect(calls2.some((x) => x.text.includes('longest') && x.text.includes('your own'))).toBe(true);
     expect(longest.mine).toBe(longest.value + 3);
+    // Shorter than your own record: no call.
+    expect(updateRecords(c, [fg(longest.value + 2)], 3).some((x) => x.text.includes('longest'))).toBe(false);
   });
 
   it('tracks a made-in-a-row streak', () => {
