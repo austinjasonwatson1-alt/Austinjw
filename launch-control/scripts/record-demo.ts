@@ -92,20 +92,27 @@ async function main() {
   await overlay(p);
   await wait(900);
 
-  await caption(p, 'Launch Control: is every launch ready? The headline is the finding.');
-  await wait(4200);
-  await caption(p, 'Each bar is a launch, built from its readiness gates. Pink means at risk; the white tick is go/no-go.');
+  await caption(p, 'Launch Control: is every launch ready? Each screen leads with one answer.');
+  await pointAt(p, 'h1');
+  await wait(3800);
+  await scrollTo(p, '#cal-h', 90);
+  await caption(p, 'Each bar is a launch, built from its readiness gates: green ready, amber at risk. The white tick is go/no-go.');
   await pointAt(p, '[role=listitem]:has-text("L1 Triage Agent")');
-  await wait(3600);
-
-  await scrollTo(p, '[class*=work]', 70);
-  await caption(p, 'L1 Triage Agent: 3 of 10 gates need action, including a gate nobody filed a ticket for.');
-  await pointAt(p, 'details:has-text("Support runbook and training") summary');
-  await wait(3400);
-  await caption(p, 'Every gate has an owner, a time limit and a how-to. Tickets open too long are flagged.');
-  await click(p, 'details[class*=gate]:has-text("Docs and release notes") summary');
-  await pointAt(p, 'details[class*=gate]:has-text("Docs and release notes") [class*=sop]');
   await wait(4200);
+  await scrollTo(p, '#kpi-h', 90);
+  await caption(p, 'Delivery health for leadership, counted from the tracker today, each with a target.');
+  await wait(3800);
+
+  await scrollTo(p, '#cal-h', 90);
+  await caption(p, 'Click a launch to open it.');
+  await click(p, '[role=listitem] button:has-text("L1 Triage Agent")');
+  await wait(1500);
+  await caption(p, 'L1 Triage Agent: 3 of 11 gates need action. At-risk gates come first.');
+  await scrollTo(p, '#sec-gates', 40);
+  await wait(2600);
+  await caption(p, 'Every gate has an owner, a time limit and a how-to, including one nobody filed a ticket for.');
+  await pointAt(p, 'details[class*=gate]:has-text("Support runbook and training") summary');
+  await wait(3600);
 
   await caption(p, 'Finding a risk is half the job. Draft an alert to each owner…');
   await click(p, 'button:has-text("Review 2 alerts")');
@@ -114,63 +121,75 @@ async function main() {
   await click(p, 'button:has-text("Send 2 alerts")');
   await wait(1800);
 
-  await scrollTo(p, 'aside', 80);
+  await scrollTo(p, '#sec-brief', 40);
   await caption(p, 'The readiness agent: Claude reads the tracker with read-only tools and writes the go/no-go brief.');
   await click(p, 'button:has-text("Run readiness agent")');
-  await p.waitForSelector('[class*=checks]', { timeout: 60_000 });
-  await wait(1000);
-  await caption(p, 'Every brief is checked against the data, and against the rules on past launches.');
-  await click(p, 'details[class*=past] summary');
+  await p.waitForSelector('[aria-label="Go/no-go brief"] [class*=src]:has-text("Written by Claude at")', { timeout: 60_000 });
+  await p.waitForSelector('button:has-text("Run readiness agent"):not([disabled])', { timeout: 60_000 });
+  await wait(2500);
+  await caption(p, 'The call and the blocking risks up front. Next steps, the exec update and the checks are one click away.');
+  await click(p, '[aria-label="Go/no-go brief"] details > summary');
+  await scrollTo(p, '[class*=checks]', 160);
   await wait(4200);
-  await click(p, 'details[class*=past] summary');
 
-  await scrollTo(p, '[class*=decision]', 150);
+  await scrollTo(p, '#sec-decision', 40);
   await caption(p, 'A person makes the call. The decision is previewed, then posted as a status update.');
   await click(p, '[class*=decision] button:has-text("No-go")');
   await wait(3000);
   await click(p, 'button:has-text("Record decision")');
   await wait(1500);
 
-  await scrollTo(p, 'details[class*=gate]:has-text("QA and performance")', 160);
-  await caption(p, 'Docs hear early: when a ticket moves to In review, a docs outline and a Servicing heads-up are drafted.');
-  await click(p, 'details:has-text("QA and performance") button[aria-label^="LCH-127"]');
-  await pointAt(p, '[class*=trigNote]');
-  await wait(3400);
-
   await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
   await wait(700);
-  await caption(p, 'Drafts wait for a PM in Approvals. Nothing is sent on its own.');
-  await click(p, 'nav button:has-text("Approvals")');
-  await click(p, '[class*=draft]:has-text("Servicing heads-up") button:has-text("Show draft")');
-  await wait(2600);
-  await click(p, '[class*=draft]:has-text("Servicing heads-up") button:has-text("Approve")');
+  await caption(p, 'Field readiness: Sales, CS and Support hear what is shipping, and what already shipped.');
+  await click(p, 'nav button:has-text("Field readiness")');
   await wait(1200);
-  await scrollTo(p, '[class*=autoGroup]', 120);
-  await caption(p, 'Automation levels: read-only, drafts for approval, and the one step that acts on its own.');
-  await wait(4200);
-
-  await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
-  await wait(700);
-  await caption(p, 'Catch-up: what already shipped, and whether Servicing was told.');
-  await click(p, 'nav button:has-text("Catch-up")');
-  await pointAt(p, '[class*=missRow]');
-  await wait(3000);
-  await caption(p, 'One note covers only the features Servicing missed. It stays a draft until the PM approves.');
-  await click(p, 'button:has-text("Draft catch-up note")');
-  await p.waitForSelector('[class*=draftLabel]', { timeout: 60_000 });
-  await scrollTo(p, '[class*=draftLabel]', 140);
-  await wait(4000);
-  await scrollTo(p, '[class*=week]', 140);
-  await caption(p, 'And the next 30 days of launches, by week, with how much notice docs got.');
+  await scrollTo(p, '#catchup-h', 60);
+  await caption(p, 'Three features shipped without telling Servicing. They are flagged automatically.');
+  await pointAt(p, '[class*=noBadge]');
+  await wait(3200);
+  await caption(p, 'One catch-up note covers only what they missed. It stays a draft until the PM approves.');
+  await click(p, 'button:has-text("Draft one catch-up note")');
+  await p.waitForSelector('#catchup-h >> xpath=../../.. >> [class*=draftLabel]', { timeout: 60_000 });
+  await scrollTo(p, '[class*=draftLabel]', 160);
   await wait(3600);
 
-  await click(p, 'nav button:has-text("Readiness board")');
+  await scrollTo(p, '#auto-h', 40);
+  await caption(p, 'Automations: drafts start on their own when the tracker changes. Each rule can be switched off.');
+  await wait(4200);
+  await caption(p, 'Simulate a ticket moving to Done…');
+  await click(p, '[class*=simRow] button');
+  await pointAt(p, '[class*=log] li');
+  await wait(2600);
+  await caption(p, '…and a docs update and a field brief wait for approval. Nothing is sent on its own.');
+  await scrollTo(p, '#approvals-h', 40);
+  await wait(2200);
+  await click(p, 'div:has(> [class*=draftTitle]:has-text("field brief")) button:has-text("Show draft")');
+  await wait(3000);
+  await click(p, 'div:has(> [class*=draftTitle]:has-text("field brief")) button:has-text("Approve")');
+  await wait(1500);
+
+  await scrollTo(p, '#fb-h', 40);
+  await caption(p, 'The field brief, by Claude, and who has opened it. Field ready passes at 80% of Sales and CS.');
+  await wait(4600);
+
+  await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  await wait(700);
+  await caption(p, 'OKRs: how launch readiness ladders up to company goals, with weekly team KPIs.');
+  await click(p, 'nav button:has-text("OKRs")');
+  await wait(3000);
+  await scrollTo(p, '#team-kpis', 60);
+  await wait(3800);
+
+  await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }));
+  await wait(700);
+  await click(p, 'nav button:has-text("Launches")');
   await caption(p, 'One switch to live Linear data: same launches, real tickets.');
-  await click(p, 'header button:has-text("Live data")');
+  await click(p, 'header button:has-text("Live (Linear)")');
   await p.waitForSelector('text=Live from Linear', { timeout: 15_000 });
   await wait(3200);
 
-  await scrollTo(p, '[class*=hyg]', 110);
+  await scrollTo(p, '#sec-quality', 40);
   await caption(p, 'Tracker data quality: fixes are proposed, a person reviews, then they are written to Linear.');
   await click(p, '[class*=hyg] button:has-text("Review")');
   await wait(3600);
