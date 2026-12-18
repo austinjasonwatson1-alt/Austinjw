@@ -177,7 +177,10 @@ async function main() {
   await wait(700);
   await caption(p, 'OKRs: how launch readiness ladders up to company goals, with weekly team KPIs.');
   await click(p, 'nav button:has-text("OKRs")');
-  await wait(3000);
+  await wait(2400);
+  await scrollTo(p, '[aria-label="Company goal, objective and key results"]', 24);
+  await caption(p, 'Company goal → Servicing objective → four key results, each with its own status.');
+  await wait(4200);
   await scrollTo(p, '#team-kpis', 60);
   await wait(3800);
 
