@@ -199,6 +199,26 @@ for (const [tag, vp] of [
     }
     ok(`${tabs.length + (tag === 'phone' ? 1 : 0)} tabs open cleanly`);
 
+    // A weekly drill: three kicks, each taken once (a reset bug once made you kick every spot twice).
+    if (tag === 'desktop') {
+      await page.click('.tabs button:has-text("Practice")');
+      const go = page.locator('.drill button.primary:enabled').first();
+      if (await go.count()) {
+        await go.click();
+        await page.click('button.primary:has-text("Start kicking")');
+        let taken = 0;
+        for (; taken < 8 && (await page.locator('.scene-canvas').count()); taken++) {
+          await kick(page);
+          await page.click('.actions button >> nth=0');
+          await page.waitForTimeout(400);
+        }
+        const done = await page.locator('.eyebrow:has-text("Results")').count();
+        if (taken === 3 && done) ok('weekly drill: 3 kicks, each taken once');
+        else fail(`weekly drill took ${taken} kicks (expected 3)${done ? '' : ' and never reached its results'}`);
+        await page.click('button.primary:has-text("Continue")').catch(() => {});
+      } else console.log('  (no drill available this week: skipped the drill check)');
+    }
+
     // A full game.
     await page.click(tag === 'phone' ? '.tabbar button:has-text("Home")' : '.tabs button:has-text("Home")');
     await page.click('button.primary:has-text("Play")');

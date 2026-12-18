@@ -113,7 +113,7 @@ export function KickSeries({ title, intro, kicks, career, rival, verdict, onDone
       cardTag={k.label}
       endzone={career.team ? career.team.name.split(' ').slice(-1)[0].toUpperCase() : ''}
       board={[title.toUpperCase(), `KICK ${i + 1} OF ${kicks.length} · ${m} MADE`]}
-      seed={career.seed + i * 13 + makes.length}
+      seed={career.seed + i * 13}
       continueLabel={i < kicks.length - 1 ? 'Next kick' : 'See results'}
       bug={
         <div className="bug">
