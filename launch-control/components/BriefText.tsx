@@ -79,12 +79,27 @@ function RiskItem({ spans }: { spans: Span[] }) {
   );
 }
 
-/** Renders brief Markdown as React text nodes. Never uses innerHTML: brief text is untrusted. */
-export default function BriefText({ text }: { text: string }) {
+const MAIN = /^(recommendation|blocking risks)/i;
+
+/**
+ * Renders brief Markdown as React text nodes. Never uses innerHTML: brief text is untrusted.
+ * `part` splits a go/no-go brief: "main" is the call and the blocking risks, "rest" everything after.
+ */
+export default function BriefText({ text, part }: { text: string; part?: 'main' | 'rest' }) {
   let section = '';
+  const blocks = parseBrief(text);
+  const keep = blocks.map((b) => {
+    if (b.kind === 'heading') section = b.text;
+    if (!part) return true;
+    const main = !section || MAIN.test(section);
+    return part === 'main' ? main : !main;
+  });
+  section = '';
   return (
     <>
-      {parseBrief(text).map((b, n) => {
+      {blocks.map((b, n) => {
+        if (b.kind === 'heading') section = b.text;
+        if (!keep[n]) return null;
         if (b.kind === 'heading') {
           section = b.text;
           return <h3 key={n}>{b.text}</h3>;

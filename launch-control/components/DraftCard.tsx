@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import BriefText from './BriefText';
 import { cx } from './cx';
+import { Status } from './ui';
 
 export type DraftKind = 'docs' | 'heads' | 'catchup';
 export const DRAFT_KIND_LABEL: Record<DraftKind, string> = {
@@ -46,10 +47,10 @@ export default function DraftCard({
     timer.current = setTimeout(() => setCopy('Copy'), 1500);
   };
   return (
-    <div className={cx('draft', draft.status === 'approved' && 'draftOk')}>
+    <div className={cx('draft')}>
       <div className={cx('draftHead')}>
-        <span className={cx('draftLabel', draft.status === 'approved' && 'ok')}>
-          {draft.status === 'approved' ? 'Approved · not sent' : 'Draft · needs PM approval'}
+        <span className={cx('draftLabel')}>
+          <Status tone={draft.status === 'approved' ? 'ok' : 'idle'}>{draft.status === 'approved' ? 'Approved, not sent' : 'Draft: needs PM approval'}</Status>
         </span>
         <small>
           {DRAFT_KIND_LABEL[draft.kind]} · {draft.source === 'ai' ? 'written by Claude' : 'template'} · {draft.createdAt}

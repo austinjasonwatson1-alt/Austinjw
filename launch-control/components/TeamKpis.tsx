@@ -2,13 +2,14 @@
 
 import { fmtKpi, kpiStatus, KPI_STATUS_LABEL, type KpiStatus, type TeamKpi, type TeamKpis as Teams } from '@/lib/readiness';
 import { cx } from './cx';
+import { Details, SectionHead, Status, toneClass, type Tone } from './ui';
 
-const STATUS_CLASS: Record<KpiStatus, string> = { on: 'krOn', near: 'krRisk', off: 'krOff' };
+const KPI_TONE: Record<KpiStatus, Tone> = { on: 'ok', near: 'risk', off: 'off' };
 const W = 96;
 const H = 32;
 
 /** Six-week trend as a small line, with the target as a dashed line on the same scale. */
-function Spark({ k }: { k: TeamKpi }) {
+function Spark({ k, tone }: { k: TeamKpi; tone: Tone }) {
   const vals = [...k.trend, k.target];
   const lo = Math.min(...vals);
   const hi = Math.max(...vals);
@@ -18,7 +19,7 @@ function Spark({ k }: { k: TeamKpi }) {
   const last = k.trend.length - 1;
   return (
     <svg
-      className={cx('spark')}
+      className={cx('spark', toneClass(tone))}
       viewBox={`0 0 ${W} ${H}`}
       width={W}
       height={H}
@@ -34,39 +35,35 @@ function Spark({ k }: { k: TeamKpi }) {
 
 export default function TeamKpis({ teams }: { teams: Teams[] }) {
   return (
-    <section className={cx('okrKpis')} aria-labelledby="team-kpis">
-      <div className={cx('okrKpiHead')}>
-        <span className={cx('okrSample')}>Sample data</span>
-        <h2 id="team-kpis">Team KPIs: weekly health</h2>
-        <p className={cx('intro')}>OKRs drive change each quarter. KPIs track team health every week.</p>
-      </div>
-      <div className={cx('kpiTeams')}>
+    <section className={cx('sec')} aria-labelledby="team-kpis">
+      <SectionHead
+        id="team-kpis"
+        title="Team KPIs: weekly health"
+        line="OKRs drive change each quarter. KPIs track team health every week. Sample data."
+      />
+      <div className={cx('cards3')}>
         {teams.map((t) => (
-          <div key={t.team} className={cx('panel', 'kpiTeam')}>
+          <div key={t.team} className={cx('card', 'kpiTeam')}>
             <h3>{t.team}</h3>
             <ul>
               {t.kpis.map((k) => {
                 const s = kpiStatus(k);
                 const now = k.trend[k.trend.length - 1];
                 return (
-                  <li key={k.id} className={cx(STATUS_CLASS[s])}>
-                    <div className={cx('kpiName')}>
-                      <span>{k.name}</span>
-                      <span className={cx('kpiKind', k.kind === 'Leading' && 'lead')}>{k.kind}</span>
-                    </div>
-                    <div className={cx('kpiRow')}>
+                  <li key={k.id}>
+                    <span className={cx('kpiName')}>
+                      {k.name} <small>· {k.kind}</small>
+                    </span>
+                    <span className={cx('kpiRow')}>
                       <span className={cx('kpiNow')}>
-                        <span className={cx('kpiVal')}>
-                          <b>{fmtKpi(k, now)}</b>
-                          <span className={cx('statePill')}>{KPI_STATUS_LABEL[s]}</span>
-                        </span>
+                        <b className={cx('num')}>{fmtKpi(k, now)}</b>
+                        <Status tone={KPI_TONE[s]}>{KPI_STATUS_LABEL[s]}</Status>
                         <small>
-                          target {k.lowerIsBetter ? '≤' : '≥'} {fmtKpi(k, k.target)}
-                          {k.fromTracker ? ' · this week from the board' : ''}
+                          Target {k.lowerIsBetter ? '≤' : '≥'} {fmtKpi(k, k.target)}
                         </small>
                       </span>
-                      <Spark k={k} />
-                    </div>
+                      <Spark k={k} tone={KPI_TONE[s]} />
+                    </span>
                   </li>
                 );
               })}
@@ -74,10 +71,12 @@ export default function TeamKpis({ teams }: { teams: Teams[] }) {
           </div>
         ))}
       </div>
-      <p className={cx('how', 'okrLegend')}>
-        Leading KPIs move first and predict the lagging ones. Status compares this week with the target: on target, near (within
-        20%), or off. The dashed line in each trend is the target.
-      </p>
+      <Details label="How to read these">
+        <p>
+          Leading KPIs move first and predict the lagging ones. Status compares this week with the target: on target, near (within 20%),
+          or off. Each line shows the last 6 weeks; the dashed line is the target. Overdue launch tickets this week come from the Launches tab.
+        </p>
+      </Details>
     </section>
   );
 }

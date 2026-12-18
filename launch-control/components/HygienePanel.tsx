@@ -3,6 +3,7 @@
 import type { HygieneCheck, ProposedFix } from '@/lib/readiness';
 import { cx } from './cx';
 import ReviewList, { type Outcome } from './ReviewList';
+import { Status, useShowAll } from './ui';
 
 export interface LiveFixes {
   fixes: ProposedFix[];
@@ -60,30 +61,30 @@ export default function HygienePanel({
   onReset?: () => void;
   live?: LiveFixes;
 }) {
+  const [shownLog, moreLog] = useShowAll(log, 5, 'entries');
+  const before = log.length === 0 && waiting.minutes > 0;
   return (
-    <div className={cx('wrap', 'hyg')}>
-      <div className={cx('panel')}>
-        <div className={cx('lhead')}>
-          <div>
-            <h2>Tracker data quality</h2>
-            <small>So leadership can report straight from the tool, without cleanup</small>
-          </div>
-          <small>{clean}% clean</small>
+    <div className={cx('cards2', 'hyg')}>
+      <div className={cx('card')}>
+        <div className={cx('cardHead')}>
+          <h3>Ticket checks</h3>
+          <Status tone={clean >= 95 ? 'ok' : 'risk'}>
+            <small>{clean}% clean</small>
+          </Status>
         </div>
-        <div>
+        <ul className={cx('checkList')}>
           {checks.map((c) => (
-            <div key={c.key} className={cx('chk', c.items.length > 0 && 'bad')}>
+            <li key={c.key}>
               <span>
-                <strong>{c.name}</strong>
+                {c.name}
+                <small>{c.items.length ? `${c.items.map((i) => i.id).join(', ')} · ${c.fix}` : 'All clear'}</small>
               </span>
-              <b>{c.items.length}</b>
-              <small>
-                {c.items.length ? `${c.items.map((i) => i.id).join(', ')} · ` : ''}
-                {c.fix}
-              </small>
-            </div>
+              <Status tone={c.items.length ? 'risk' : 'ok'}>
+                <span className={cx('num')}>{c.items.length}</span>
+              </Status>
+            </li>
           ))}
-        </div>
+        </ul>
         {onFix && onReset ? (
           <div className={cx('btns')}>
             <button type="button" className={cx('go')} onClick={onFix}>
@@ -97,36 +98,34 @@ export default function HygienePanel({
           <LiveFixPanel live={live} />
         ) : null}
       </div>
-      <div className={cx('panel')}>
-        <h2>Manual work removed</h2>
-        <small>Estimate: 45 min per readiness sweep done by hand, 3 min per ticket fixed or owner chased, 15 to 30 min per approved draft</small>
-        {log.length === 0 && waiting.minutes > 0 ? (
+      <div className={cx('card')}>
+        <div className={cx('cardHead')}>
+          <h3>{before ? 'Manual work waiting' : 'Manual work removed'}</h3>
+        </div>
+        <b className={cx('statValue')}>{minutes(before ? waiting.minutes : saved)}</b>
+        <p className={cx('hint')}>
+          {before
+            ? `${waiting.sweeps} readiness sweeps, ${waiting.fixes} ticket fixes and ${waiting.alerts} owner alerts. Run the agent, send an alert or apply a fix to start removing it.`
+            : waiting.minutes > 0
+              ? `Removed so far, of about ${minutes(waiting.minutes)} waiting.`
+              : 'Removed so far.'}
+        </p>
+        {log.length ? (
           <>
-            <div className={cx('big', 'bigWaiting')}>{minutes(waiting.minutes)}</div>
-            <p className={cx('waitnote')}>
-              of manual work waiting this week: {waiting.sweeps} readiness sweep{waiting.sweeps === 1 ? '' : 's'}, {waiting.fixes} ticket
-              fix{waiting.fixes === 1 ? '' : 'es'} and {waiting.alerts} owner alert{waiting.alerts === 1 ? '' : 's'}. Run the agent, send an
-              alert or apply a fix and this becomes a count of what was removed.
-            </p>
+            <ul className={cx('log')}>
+              {shownLog.map((l, n) => (
+                <li key={log.length - n}>
+                  <time>{l.at}</time>
+                  {l.text}
+                </li>
+              ))}
+            </ul>
+            {moreLog}
           </>
         ) : (
-          <>
-            <div className={cx('big')}>{minutes(saved)}</div>
-            {waiting.minutes > 0 && <p className={cx('waitnote')}>removed so far, of about {minutes(waiting.minutes)} still waiting.</p>}
-          </>
+          <p className={cx('empty')}>Nothing automated yet. Each action is logged here with the time it saved.</p>
         )}
-        <ul className={cx('log')}>
-          {log.length ? (
-            log.map((l, n) => (
-              <li key={log.length - n}>
-                <time>{l.at}</time>
-                {l.text}
-              </li>
-            ))
-          ) : (
-            <li>Each automated action is logged here with the time it took off someone&apos;s plate.</li>
-          )}
-        </ul>
+        <small>Estimate: 45 min per readiness sweep, 3 min per ticket fixed or owner chased, 15 to 30 min per approved draft.</small>
       </div>
     </div>
   );

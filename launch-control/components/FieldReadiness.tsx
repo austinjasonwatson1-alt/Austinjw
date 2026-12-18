@@ -6,6 +6,7 @@ import { FIELD_GATE_TEAMS, FIELD_THRESHOLD, fieldStats, share } from '@/lib/read
 import { templateFieldBrief, type FieldBrief } from '@/lib/readiness/fieldBrief';
 import type { TrackerSnapshot } from '@/lib/tracker/types';
 import { cx } from './cx';
+import { Details, STATE_TONE, Status, Term } from './ui';
 
 /** Sample launches that have a saved Claude field brief, by name (the seeded Linear projects share these names). */
 const SAMPLE_IDS: Record<string, string> = {
@@ -40,15 +41,17 @@ const asText = (name: string, b: FieldBrief) =>
     ...b.dontPromise.map((d) => `- ${d}`),
   ].join('\n');
 
+/** Gated bars are green at or over the threshold and amber under it; others stay neutral. */
 function Bar({ label, value, threshold }: { label: string; value: number; threshold?: number }) {
+  const tone = threshold == null ? 'tIdle' : value >= threshold ? 'tOk' : 'tRisk';
   return (
     <div className={cx('fBar')}>
       <span>{label}</span>
-      <span className={cx('meter', 'fMeter', threshold != null && value < threshold && 'fLow')} role="img" aria-label={`${label}: ${value}%`}>
-        <i style={{ width: `${value}%` }} />
+      <span className={cx('meter')} role="img" aria-label={`${label}: ${value}%${threshold != null ? `, needs ${threshold}%` : ''}`}>
+        <i className={cx(tone)} style={{ width: `${value}%` }} />
         {threshold != null && <em style={{ left: `${threshold}%` }} aria-hidden="true" />}
       </span>
-      <b>{value}%</b>
+      <b className={cx('num')}>{value}%</b>
     </div>
   );
 }
@@ -122,49 +125,56 @@ export default function FieldReadiness({
   const stats = fieldStats(L);
   const gate = info.gates.find((g) => g.gate.key === 'field');
 
+  const source =
+    shown?.kind === 'saved'
+      ? `Written by Claude earlier today in ${(shown.ms / 1000).toFixed(1)} s`
+      : shown
+        ? `Written by Claude just now in ${(shown.ms / 1000).toFixed(1)} s`
+        : agentAvailable && sampleId
+          ? 'Template for now. Claude’s version is loading…'
+          : 'Template (no AI), built from the launch details and open risks';
+
   return (
-    <div className={cx('wrap', 'fieldGrid')}>
-      <article className={cx('panel', 'fieldBrief')} aria-labelledby="field-brief-title">
-        <div className={cx('lhead')}>
+    <div className={cx('cards2')}>
+      <article className={cx('card', 'fieldBrief')} aria-labelledby="field-brief-title">
+        <div className={cx('cardHead')}>
           <div>
-            <h2 id="field-brief-title">Field brief · {L.name}</h2>
+            <h3 id="field-brief-title">Field brief</h3>
             <small>
-              <span className={cx('pill', shown && 'ai')}>{shown ? 'Claude' : 'Template, no AI'}</span>{' '}
-              {shown?.kind === 'saved'
-                ? `written earlier today (saved run) in ${(shown.ms / 1000).toFixed(1)} s`
-                : shown
-                  ? `written just now in ${(shown.ms / 1000).toFixed(1)} s`
-                  : agentAvailable && sampleId
-                    ? 'Claude’s version is loading'
-                    : 'built from the launch details and open risks'}
-              {' · '}
-              <span className={cx('fSample')}>Sample brief</span>
+              {source} · Sample brief
             </small>
           </div>
-        </div>
-        <div className={cx('fActions')}>
-          {agentAvailable && (
-            <button type="button" className={cx('go', busy && 'working')} disabled={busy} onClick={regenerate}>
-              {busy ? 'Writing…' : 'Regenerate'}
+          <div className={cx('btns')}>
+            {agentAvailable && (
+              <button type="button" className={cx('go', busy && 'working')} disabled={busy} onClick={regenerate}>
+                {busy ? 'Writing…' : 'Regenerate'}
+              </button>
+            )}
+            <button type="button" className={cx('ghost')} onClick={copy}>
+              {copied ? 'Copied' : 'Copy brief'}
             </button>
-          )}
-          <button type="button" className={cx('ghost')} onClick={copy}>
-            {copied ? 'Copied' : 'Copy brief'}
-          </button>
+          </div>
         </div>
         {note && (
-          <p className={cx('fNote')} role="status">
+          <p className={cx('flag')} role="status">
             {note}
           </p>
         )}
         <div className={cx('fBody')} aria-busy={busy}>
-          <h3>What changed</h3>
+          <h4>What changed</h4>
           <p>{brief.whatChanged}</p>
-          <h3>Who it&apos;s for</h3>
+          <h4>Who it&apos;s for</h4>
           <p>{brief.whoFor}</p>
-          <h3>30-second talk track</h3>
-          <blockquote className={cx('fTalk')}>{brief.talkTrack}</blockquote>
-          <h3>Top customer questions</h3>
+          <h4>30-second talk track</h4>
+          <blockquote>{brief.talkTrack}</blockquote>
+          <h4>What NOT to promise</h4>
+          <ul>
+            {brief.dontPromise.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </div>
+        <Details label={`Show the top ${brief.questions.length} customer questions`}>
           <ol className={cx('fQs')}>
             {brief.questions.map((q) => (
               <li key={q.q}>
@@ -173,28 +183,17 @@ export default function FieldReadiness({
               </li>
             ))}
           </ol>
-          <h3>What NOT to promise</h3>
-          <ul className={cx('fNo')}>
-            {brief.dontPromise.map((d) => (
-              <li key={d}>{d}</li>
-            ))}
-          </ul>
-        </div>
-        <p className={cx('how')}>
-          A draft for Sales, CS and Support: sending it to the field needs PM approval. Claude writes it from the launch details
-          and the tracker&apos;s open risks; Regenerate rewrites it from the data as it is now.
-        </p>
+        </Details>
+        <small>A draft: sending it to the field needs PM approval.</small>
       </article>
 
-      <div className={cx('panel', 'fieldCheck')}>
-        <div className={cx('lhead')}>
+      <div className={cx('card', 'fieldCheck')}>
+        <div className={cx('cardHead')}>
           <div>
-            <h2>Readiness check</h2>
-            <small>
-              Who opened the brief and finished training · <span className={cx('fSample')}>Sample data</span>
-            </small>
+            <h3>Readiness check</h3>
+            <small>Who opened the brief and finished training · Sample data</small>
           </div>
-          {gate && <span className={cx('statePill', gate.state)}>Field ready: {GATE_STATUS_LABEL[gate.state]}</span>}
+          {gate && <Status tone={STATE_TONE[gate.state]}>Field ready: {GATE_STATUS_LABEL[gate.state]}</Status>}
         </div>
         {stats ? (
           <ul className={cx('fTeams')}>
@@ -203,8 +202,10 @@ export default function FieldReadiness({
               return (
                 <li key={t.team}>
                   <div className={cx('fTeamHead')}>
-                    <b>{t.team === 'CS' ? 'Customer success (CS)' : t.team}</b>
-                    <small>{t.people} people{counted ? ' · counts for the gate' : ''}</small>
+                    <b>{t.team === 'CS' ? <Term t="CS" /> : t.team}</b>
+                    <small>
+                      {t.people} people{counted ? ' · counts for Field ready' : ''}
+                    </small>
                   </div>
                   <Bar label="Opened the brief" value={share(t.opened, t.people)} threshold={counted ? FIELD_THRESHOLD : undefined} />
                   <Bar label="Finished training" value={share(t.trained, t.people)} />
@@ -213,14 +214,11 @@ export default function FieldReadiness({
             })}
           </ul>
         ) : (
-          <p className={cx('how')}>No field brief has gone out for this launch yet.</p>
+          <p className={cx('empty')}>No field brief has gone out for this launch yet.</p>
         )}
-        <p className={cx('how')}>
-          Field ready passes when {FIELD_THRESHOLD}%+ of Sales and of CS have opened the brief (the white mark). It counts in the
-          launch&apos;s readiness score like any other gate, and is at risk from a week before go/no-go. Support is shown here;
-          its readiness is also the support runbook gate.
-          {gate && ` Now: ${gate.why}.`}
-        </p>
+        <small>
+          Field ready passes when {FIELD_THRESHOLD}%+ of Sales and of CS have opened the brief (the white mark).
+        </small>
       </div>
     </div>
   );

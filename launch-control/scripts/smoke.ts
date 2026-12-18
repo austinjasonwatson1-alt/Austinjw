@@ -48,7 +48,8 @@ async function main() {
     await p.waitForSelector('[role=listitem]', { timeout: 15_000 });
     const h = await headline(p);
     expect(!/Loading/.test(h), 'still loading');
-    return h;
+    await p.click('nav button:has-text("Launches")');
+    return `${h} / ${await headline(p)}`;
   });
 
   await step('demo: status pill rescoring', async () => {
@@ -71,8 +72,8 @@ async function main() {
         await p.click('dialog >> text=Continue');
       }
       await p.waitForSelector('[class*=go]:has-text("Run readiness"):not([disabled])', { timeout: 55_000 });
-      const aside = await p.innerText('aside');
-      expect(/Claude agent/.test(aside), `fell back to rules: ${(await p.innerText('ul[class*=trace]')).trim()}`);
+      const aside = (await p.textContent('[aria-label="Go/no-go brief"]')) ?? '';
+      expect(/Written by Claude/.test(aside), `fell back to rules: ${aside.slice(0, 200)}`);
       expect(/get_gates/.test(aside) && /list_issues/.test(aside), 'tool trace missing');
       expect(/Recommendation/i.test(aside) && /Exec update/i.test(aside), 'brief format missing');
       const rec = aside.match(/(NO-GO|GO WITH CONDITIONS|GO)\b/)?.[0];
@@ -106,22 +107,22 @@ async function main() {
     await p.locator('details:has-text("QA and performance") button[aria-label^="LCH-127"]').click();
     const note = await p.textContent('[class*=trigNote]');
     const badge = await p.textContent('[class*=tabCount]');
-    await p.click('nav button:has-text("Approvals")');
+    await p.click('nav button:has-text("Field readiness")');
     const cards = await p.locator('[class*=draftLabel]').count();
-    await p.click('nav button:has-text("Readiness board")');
+    await p.click('nav button:has-text("Launches")');
     await p.click('button:has-text("Reset sample data")');
     await p.waitForTimeout(400);
     expect(/Drafted a docs source pack/.test(note ?? '') && badge === '2' && cards === 2, `note "${note}", badge ${badge}, cards ${cards}`);
     return '2 drafts waiting for approval';
   });
 
-  await step('catch-up tab: shipped table and calendar', async () => {
-    await p.click('nav button:has-text("Catch-up")');
+  await step('field readiness tab: shipped without telling Servicing', async () => {
+    await p.click('nav button:has-text("Field readiness")');
     const missed = await p.locator('[class*=noBadge]').count();
-    const weeks = await p.locator('[class*=week] h3').count();
-    await p.click('nav button:has-text("Readiness board")');
-    expect(missed === 3 && weeks > 0, `missed ${missed}, weeks ${weeks}`);
-    return `${missed} shipped without a heads-up, ${weeks} weeks on the calendar`;
+    const count = await p.textContent('#catchup-h [class*=count]');
+    await p.click('nav button:has-text("Launches")');
+    expect(missed === 3 && count === '3', `missed ${missed}, count ${count}`);
+    return `${missed} shipped without a heads-up`;
   });
 
   await step('copy exec update', async () => {

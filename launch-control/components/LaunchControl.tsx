@@ -25,8 +25,11 @@ import {
   proposeAlerts,
   proposeFixes,
   rulesBrief,
+  STATE_LABEL,
+  AUTOMATION_LEVELS,
   type FixAction,
 } from '@/lib/readiness';
+import { fmtDate } from '@/lib/dates';
 import { demoSnapshot } from '@/lib/tracker/demo';
 import { parseSnapshot } from '@/lib/tracker/validate';
 import { shippedFeatures } from '@/lib/tracker/shipped';
@@ -45,6 +48,8 @@ import { DRAFT_KIND_LABEL, type Draft, type DraftKind } from './DraftCard';
 import HygienePanel, { type LogEntry } from './HygienePanel';
 import PasscodeDialog from './PasscodeDialog';
 import Tour, { type TourStep } from './Tour';
+import DecisionBar from './DecisionBar';
+import { Details, SectionHead, STATE_TONE, Status, Term } from './ui';
 
 const TRACKER_TIMEOUT_MS = 5_000;
 /** A little over the server's 45 s Claude deadline, so the server's own error arrives first. */
@@ -56,29 +61,30 @@ const SOURCE_KEY = 'lc-source';
 const SESSION_KEY = 'lc-session-v1';
 const PASS_KEY = 'lc-pass';
 /** localStorage: this browser dismissed the Start here panel (a per-viewer convenience only). */
-const START_KEY = 'lc-start-here-dismissed'; // sessionStorage: forgotten when the browser session ends
+const START_KEY = 'lc-start-here-dismissed';
 const TOUR: TourStep[] = [
-  { target: 'headline', title: 'The finding comes first', text: 'One line says which launch is at risk, how many readiness gates need action, and how many days are left.' },
-  { target: 'calendar', title: 'Every launch on one calendar', text: 'Each bar runs from today to launch, built from its gates: blue ready, grey in progress, pink at risk. The white tick is go/no-go.' },
-  { target: 'gates', title: 'Why it is at risk', text: 'Each gate has an owner, a time limit and a how-to. Pink gates are blocked, overdue or have no ticket at all; amber tickets have been open too long.' },
-  { target: 'alerts', title: 'Reach the owners', text: 'Draft one alert per at-risk ticket to its owner. Nothing is sent until a person confirms.' },
-  { target: 'brief', title: 'The go/no-go brief', text: 'Claude reads the tracker with read-only tools and writes the recommendation, risks with owners, and an exec update. Every brief is checked against the data and the rules.' },
-  { target: 'decision', title: 'A person makes the call', text: 'Record Go, Go with conditions or No-go. It is previewed, then posted as a status update with the numbers behind it.' },
-  { target: 'field', title: 'Get the field ready', text: 'A one-page field brief for Sales, CS and Support, written by Claude from the launch and its open risks, with what NOT to promise. Field ready is a gate: it passes when 80%+ of Sales and CS have opened the brief.' },
-  { target: 'quality', title: 'Clean data, no cleanup', text: 'Find tickets with no owner, no date or no recent update, and fix the safe ones in one click. Every change is logged.' },
-  { target: 'kpis', title: 'Numbers for leadership', text: 'Delivery KPIs from the tracker as it is today, each with a target.' },
-  { target: 'tabs', title: 'Catch-up, Approvals and OKRs', text: 'Catch-up shows what shipped without telling Servicing and drafts one note. Approvals holds the drafts made automatically when work moves to review, so Docs and Servicing hear early. OKRs sketches how this work ladders up to company goals.' },
+  { target: 'headline', title: 'The answer first', text: 'One line says how many launches are on track, and the line under it names the one that needs attention.' },
+  { target: 'calendar', title: 'Every launch on one calendar', text: 'Each bar runs from today to launch and is built from its readiness gates: green is ready, a green ring is in progress, amber is at risk. The white tick is the go/no-go review. Click a launch to open it.' },
+  { target: 'kpis', title: 'Numbers for leadership', text: 'Four delivery KPIs counted from the tracker today, each with a target and a status.' },
+  { target: 'tabs', title: 'Three more views', text: 'Launches: the gates, the go/no-go brief and the decision for one launch. Field readiness: what shipped without telling Servicing, drafts waiting for approval, and the field brief for Sales, CS and Support. OKRs: how this work ladders up to company goals.' },
 ];
 
-type Tab = 'board' | 'catchup' | 'approvals' | 'okrs';
+type Tab = 'overview' | 'launches' | 'field' | 'okrs';
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'board', label: 'Readiness board' },
-  { id: 'catchup', label: 'Catch-up' },
-  { id: 'approvals', label: 'Approvals' },
+  { id: 'overview', label: 'Overview' },
+  { id: 'launches', label: 'Launches' },
+  { id: 'field', label: 'Field readiness' },
   { id: 'okrs', label: 'OKRs' },
 ];
+/** No hash is the Overview. Old links (#catch-up, #approvals, #board) land on their new homes. */
 const tabFromHash = (h: string): Tab =>
-  h === '#catch-up' ? 'catchup' : h === '#approvals' ? 'approvals' : h === '#okrs' ? 'okrs' : 'board';
+  h === '#launches' || h === '#board'
+    ? 'launches'
+    : h === '#field' || h === '#catch-up' || h === '#approvals'
+      ? 'field'
+      : h === '#okrs'
+        ? 'okrs'
+        : 'overview';
 /** Minutes a person would spend writing each draft by hand (estimates, labelled as such in the UI). */
 const DRAFT_MINUTES: Record<DraftKind, number> = { docs: 30, heads: 15, catchup: 30 };
 /** Short ids (L1) read well in logs; Linear's project slugs don't, so use the name. */
@@ -127,7 +133,7 @@ async function fetchSnapshot(source: SourceKind, signal: AbortSignal): Promise<T
 
 export default function LaunchControl() {
   const [rawSnap, setSnap] = useState<TrackerSnapshot | null>(null);
-  const [tab, setTab] = useState<Tab>('board');
+  const [tab, setTab] = useState<Tab>('overview');
   const [touring, setTouring] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [triggers, setTriggers] = useState<LogEntry[]>([]);
@@ -185,7 +191,7 @@ export default function LaunchControl() {
     return () => loadCtl.current?.abort();
   }, [load]);
 
-  // Tabs are routed by location.hash; no hash (or #board) is the Readiness board, the default.
+  // Tabs are routed by location.hash; no hash is the Overview, the default.
   useEffect(() => {
     const sync = () => setTab(tabFromHash(window.location.hash));
     sync();
@@ -193,7 +199,7 @@ export default function LaunchControl() {
     return () => window.removeEventListener('hashchange', sync);
   }, []);
   const goTab = (t: Tab) => {
-    const url = t === 'board' ? window.location.pathname + window.location.search : `#${t === 'catchup' ? 'catch-up' : t}`;
+    const url = t === 'overview' ? window.location.pathname + window.location.search : `#${t}`;
     window.history.pushState(null, '', url);
     setTab(t);
     window.scrollTo({ top: 0 });
@@ -408,8 +414,9 @@ export default function LaunchControl() {
   if (!snap || !summary) {
     return (
       <section className={cx('band')}>
-        <div className={cx('wrap')}>
-          <h1>Loading launch readiness</h1>
+        <div className={cx('wrap', 'pageHead')}>
+          <h1>Loading launch readiness…</h1>
+          <p className={cx('lede')}>Reading the tracker. This takes a second.</p>
         </div>
       </section>
     );
@@ -466,7 +473,7 @@ export default function LaunchControl() {
     const at = clock();
     if (drafts.some((d) => d.launchId === key && d.status === 'pending' && d.kind !== 'catchup')) {
       setTriggers((t) => [{ at, text: `${shortName(launch)} ${reason} → drafts already waiting for approval` }, ...t]);
-      setTriggerNotes((n) => ({ ...n, [key]: 'Drafts for this launch are already waiting in Approvals.' }));
+      setTriggerNotes((n) => ({ ...n, [key]: 'Drafts for this launch are already waiting for approval on the Field readiness tab.' }));
       return;
     }
     const stamp = Date.now();
@@ -477,7 +484,7 @@ export default function LaunchControl() {
     setDrafts((d) => [...made, ...d]);
     setTriggers((t) => [{ at, text: `${shortName(launch)} ${reason} → drafted docs outline + heads-up` }, ...t]);
     if (!launch.docsNoticeOn) setLaunchOverrides((o) => ({ ...o, [key]: { ...o[key], docsNoticeOn: s.asOf } }));
-    setTriggerNotes((n) => ({ ...n, [key]: 'Drafted a docs source pack and a Servicing heads-up. Both are waiting for approval in the Approvals tab.' }));
+    setTriggerNotes((n) => ({ ...n, [key]: 'Drafted a docs source pack and a Servicing heads-up. Both are waiting for approval on the Field readiness tab.' }));
   };
 
   const markEarlyAccess = (launchId: string) => {
@@ -798,284 +805,386 @@ export default function LaunchControl() {
     load('demo');
   };
 
+  const byDays = summary.infos.slice().sort((a, b) => a.daysOut - b.daysOut);
+  const onTrack = summary.infos.filter((x) => x.state !== 'risk').length;
+  const hot = summary.infos.find((x) => x.launch.id === summary.hotId);
+  const fieldReady = summary.infos.filter((x) => x.gates.some((g) => g.gate.kind === 'field' && g.state === 'ready')).length;
+  const pending = drafts.filter((d) => d.status === 'pending').length;
+  const openLaunch = (id: string) => {
+    select(id);
+    goTab('launches');
+  };
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  const picker = (
+    <label className={cx('picker')}>
+      <span>Launch</span>
+      <select value={L?.id ?? ''} onChange={(e) => select(e.target.value)}>
+        {byDays.map((x) => (
+          <option key={x.launch.id} value={x.launch.id}>
+            {x.launch.name} ({STATE_LABEL[x.state]})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+
+  const launchHeadline = !info
+    ? 'No launches to show yet'
+    : info.risk
+      ? `${info.launch.name}: ${info.risk} of ${info.n} gates need action`
+      : info.ready === info.n
+        ? `${info.launch.name}: every gate is ready`
+        : `${info.launch.name}: on track, ${info.ready} of ${info.n} gates ready`;
+
   return (
     <>
       <header className={cx('topbar')}>
         <div className={cx('topin')}>
-        <a className={cx('brand')} href="/">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <rect width="64" height="64" rx="14" fill="#0f2f52" />
-            <rect x="10" y="26" width="9" height="12" rx="2" fill="#8fd3ff" />
-            <rect x="21" y="26" width="9" height="12" rx="2" fill="#8fd3ff" />
-            <rect x="32" y="26" width="9" height="12" rx="2" fill="#ff5c8a" />
-            <rect x="44" y="21" width="15" height="15" transform="rotate(45 51.5 32)" fill="#0f2f52" stroke="#ff5c8a" strokeWidth="3.5" />
-          </svg>
-          <span>
-            <b>Launch Control</b>
-            <small>Launch readiness and go/no-go</small>
-          </span>
-        </a>
-        <div className={cx('topright')}>
-          <div className={cx('srcbar')}>
-            <span id="src-label" className={cx('srcLabel')}>
-              Data source
+          <a className={cx('brand')} href="/">
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <rect width="64" height="64" rx="14" fill="#0f2f52" />
+              <rect x="10" y="26" width="9" height="12" rx="2" fill="#8fd3ff" />
+              <rect x="21" y="26" width="9" height="12" rx="2" fill="#8fd3ff" />
+              <rect x="32" y="26" width="9" height="12" rx="2" fill="#8fd3ff" />
+              <rect x="44" y="21" width="15" height="15" transform="rotate(45 51.5 32)" fill="#0f2f52" stroke="#fff" strokeWidth="3.5" />
+            </svg>
+            <span>
+              <b>Launch Control</b>
+              <small>Launch readiness and go/no-go</small>
             </span>
-            <span className={cx('toggle')} role="group" aria-labelledby="src-label">
+          </a>
+          <div className={cx('topright')}>
+            <span className={cx('toggle')} role="group" aria-label="Data source">
               <button type="button" aria-pressed={source === 'linear'} onClick={() => switchSource('linear')}>
-                Live data (Linear)
+                Live (Linear)
               </button>
               <button type="button" aria-pressed={source === 'demo'} onClick={() => switchSource('demo')}>
                 Sample data
               </button>
             </span>
             {source === 'linear' && (
-              <button type="button" className={cx('refresh')} onClick={() => load('linear')} disabled={loading}>
+              <button type="button" className={cx('linkish')} onClick={() => load('linear')} disabled={loading}>
                 {loading ? 'Loading…' : 'Refresh'}
               </button>
             )}
             {source === 'demo' && loading && <span role="status">Loading…</span>}
+            <a className={cx('linkish')} href="/one-pager">
+              One-pager
+            </a>
           </div>
-          <a className={cx('toplink')} href="/one-pager">
-            One-pager
-          </a>
-        </div>
         </div>
       </header>
 
       <nav className={cx('tabs')} aria-label="Views" data-tour="tabs">
         <div className={cx('tabsIn')}>
           {TABS.map((t) => {
-            const n = t.id === 'approvals' ? drafts.filter((d) => d.status === 'pending').length : 0;
+            const n = t.id === 'field' ? pending : 0;
             return (
               <button key={t.id} type="button" className={cx('tab')} aria-current={tab === t.id ? 'page' : undefined} onClick={() => goTab(t.id)}>
                 {t.label}
-                {n > 0 && <span className={cx('tabCount')}>{n}</span>}
+                {n > 0 && (
+                  <span className={cx('tabCount')} aria-label={`${n} waiting for approval`}>
+                    {n}
+                  </span>
+                )}
               </button>
             );
           })}
         </div>
       </nav>
 
-      {tab === 'board' && (
-        <nav className={cx('jump')} aria-label="Jump to">
-          {[
-            ['gates', 'Gates'],
-            ['brief', 'Brief'],
-            ['field', 'Field'],
-            ['quality', 'Data quality'],
-            ['kpis', 'KPIs'],
-          ].map(([id, label]) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              onClick={(e) => {
-                e.preventDefault();
-                document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              }}
-            >
-              {label}
-            </a>
-          ))}
-        </nav>
-      )}
-
       <main>
-      {tab === 'catchup' && (
-        <CatchUpView
-          asOf={snap.asOf}
-          shipped={shipped}
-          infos={summary.infos}
-          live={live}
-          latest={drafts.find((d) => d.kind === 'catchup' && d.status !== 'discarded')}
-          onDraft={draftCatchUp}
-          onSelectLaunch={(id) => {
-            select(id);
-            goTab('board');
-          }}
-        />
-      )}
-      {tab === 'approvals' && <ApprovalsView drafts={drafts} triggers={triggers} onApprove={approveDraft} onDiscard={discardDraft} />}
-      {tab === 'okrs' && (
-        <OkrsView
-          infos={summary.infos}
-          snap={snap}
-          live={live}
-          onSelectLaunch={(id) => {
-            select(id);
-            goTab('board');
-          }}
-        />
-      )}
-
-      {tab === 'board' && (
-      <>
-      <section className={cx('band')}>
-        <div className={cx('wrap')}>
-          {startHere && (
-            <aside className={cx('startHere')} aria-label="Start here">
-              <div>
-                <b>Start here</b>
-                <ul>
-                  <li>Launch Control tracks whether every launch is ready: product, docs, Support, and the field.</li>
-                  <li>New: OKRs and team KPIs, plus field readiness for Sales and CS.</li>
-                  <li>Built with Claude Code. All data is sample data.</li>
-                </ul>
-              </div>
-              <button type="button" className={cx('startClose')} aria-label="Dismiss Start here" onClick={dismissStartHere}>
-                ✕
-              </button>
-            </aside>
-          )}
-          {snap.notice && (
+        {snap.notice && (
+          <div className={cx('wrap')}>
             <p className={cx('notice')} role="status">
-              <b>Heads up:</b> {snap.notice}
+              {snap.notice}
             </p>
-          )}
-          <p className={cx('step')}>
-            <b>1</b> Which launches are at risk
-          </p>
-          <div className={cx('introRow')}>
-          <p className={cx('intro')}>
-            {live
-              ? `Live from Linear: ${snap.launches.length} upcoming launches.`
-              : `A sample product org with ${snap.launches.length} upcoming launches.`}{' '}
-            Each launch must pass a set of readiness gates (checkpoints like QA sign-off, security review and docs) before its
-            go/no-go review. GA means general availability.
-          </p>
-          <button type="button" className={cx('tourBtn')} onClick={() => setTouring(true)}>
-            Take the 60-second tour
-          </button>
           </div>
-          <div className={cx('top')}>
-            <div>
-              <h1 data-tour="headline">{summary.headline}</h1>
-              <p className={cx('sub')}>{summary.sub}</p>
-            </div>
-            <div className={cx('kpis')}>
-              {summary.kpis.map((k) => (
-                <div key={k.label} className={cx('kpi', k.tone)}>
-                  <b>{k.value}</b>
-                  <small>{k.label}</small>
+        )}
+
+        {tab === 'overview' && (
+          <section className={cx('band')}>
+            <div className={cx('wrap')}>
+              {startHere && (
+                <aside className={cx('startHere')} aria-label="Start here">
+                  <div>
+                    <b>Start here</b>
+                    <ul>
+                      <li>Launch Control tracks whether every launch is ready: product, docs, Support, and the field.</li>
+                      <li>New: OKRs and team KPIs, plus field readiness for Sales and CS.</li>
+                      <li>Built with Claude Code. All data is sample data.</li>
+                    </ul>
+                  </div>
+                  <button type="button" className={cx('linkish')} onClick={dismissStartHere}>
+                    Hide
+                  </button>
+                </aside>
+              )}
+              <header className={cx('pageHead')}>
+                <p className={cx('eyebrow')}>
+                  {live ? 'Live from Linear' : 'Sample data'} · {snap.launches.length} upcoming launches
+                </p>
+                <h1 data-tour="headline">{summary.infos.length ? `${onTrack} of ${summary.infos.length} launches on track` : summary.headline}</h1>
+                <p className={cx('lede')}>
+                  {hot ? (
+                    <>
+                      {summary.headline}.{' '}
+                      <button type="button" className={cx('linkish')} onClick={() => openLaunch(hot.launch.id)}>
+                        Open {hot.launch.name}
+                      </button>
+                    </>
+                  ) : (
+                    summary.sub
+                  )}
+                </p>
+                <div className={cx('headTools')}>
+                  <button type="button" className={cx('ghost')} onClick={() => setTouring(true)}>
+                    Take the 60-second tour
+                  </button>
                 </div>
-              ))}
+              </header>
+
+              <section className={cx('sec')} aria-labelledby="cal-h">
+                <SectionHead
+                  id="cal-h"
+                  title="Launch calendar"
+                  line={
+                    <>
+                      Each bar runs from today to launch and is built from that launch&apos;s readiness gates (checkpoints like QA, security and docs). Click a
+                      launch to open it.
+                    </>
+                  }
+                />
+                <div className={cx('card')}>
+                  <Calendar summary={summary} asOf={snap.asOf} onSelect={openLaunch} />
+                </div>
+              </section>
+
+              <section className={cx('sec')} aria-labelledby="kpi-h" data-tour="kpis">
+                <SectionHead id="kpi-h" title="Delivery health" line="What leadership would track each week, counted from the tracker today." />
+                <DeliveryKpis kpis={kpis} />
+              </section>
+
+              <section className={cx('sec')} aria-labelledby="how-h">
+                <SectionHead id="how-h" title="How it works" line="The rules behind the numbers, for anyone who wants them." />
+                <div className={cx('card', 'howList')}>
+                  <Details label="What is a readiness gate?">
+                    <p>
+                      A gate is a checkpoint a launch must pass before its <Term t="go/no-go" /> review. It is at risk if a ticket is blocked, overdue or due
+                      after go/no-go, or if nobody has filed a ticket for it. Bigger launches have more gates: Tier 1 has 11, Tier 2 has 8, Tier 3 has 4.
+                      Field ready is the one gate measured without tickets: it passes when 80%+ of Sales and <Term t="CS" /> have opened the field brief.
+                    </p>
+                  </Details>
+                  <Details label="How the go/no-go brief is written">
+                    <p>
+                      Claude reads the tracker with three read-only tools (list launches, get gates, list issues), then writes the brief. The readiness rules make
+                      the call and check Claude&apos;s work. If Claude can&apos;t be reached, the rules write a plain brief from the same data, so the review never
+                      stalls. A person always makes the decision.
+                    </p>
+                  </Details>
+                  <Details label="What it asks of engineering">
+                    <ul className={cx('plainList')}>
+                      <li>
+                        <b>Two required fields.</b> Every ticket needs only a tier and a docs impact (yes or no). Everything else is read from the tracker.
+                      </li>
+                      <li>
+                        <b>No new meetings.</b> Readiness is scored from the tickets engineers already update. The go/no-go review stays the only meeting.
+                      </li>
+                      <li>
+                        <b>A digest, not pings.</b> Status goes out in one digest. Only a ticket&apos;s owner gets a risk alert.
+                      </li>
+                    </ul>
+                  </Details>
+                  <Details label="How much runs on its own">
+                    {AUTOMATION_LEVELS.map((g) => (
+                      <div key={g.level} className={cx('autoGroup')}>
+                        <h4>{g.name}</h4>
+                        <p>{g.rule}</p>
+                        <ul className={cx('plainList')}>
+                          {g.items.map((it) => (
+                            <li key={it.name}>
+                              <b>{it.name}.</b> {it.why}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ))}
+                  </Details>
+                </div>
+              </section>
             </div>
-          </div>
-          <Calendar summary={summary} asOf={snap.asOf} selected={L?.id ?? ''} onSelect={select} />
-        </div>
-      </section>
+          </section>
+        )}
 
-      {info && shown && (
-        <section className={cx('band', 'bandTight')}>
-          <p className={cx('wrap', 'step')}>
-            <b>2</b> Why, and what to do about it
-          </p>
-          <div className={cx('wrap', 'work')}>
-            <GatesPanel
-              info={info}
-              asOf={snap.asOf}
-              onCycle={live ? undefined : cycleStatus}
-              onEarlyAccess={() => markEarlyAccess(info.launch.id)}
-              triggerNote={triggerNotes[`${snap.source}:${info.launch.id}`]}
-              alerts={
-                info.risk
-                  ? (() => {
-                      const p = proposeAlerts(snap, info.launch);
-                      return {
-                        alerts: p.alerts.filter((a) => !alerted.has(`${snap.source}:${a.id}`)),
-                        noTicketGates: p.noTicketGates,
-                        live,
-                        send: sendAlerts,
-                      };
-                    })()
-                  : undefined
-              }
-            />
-            <BriefPanel
-              brief={shown}
-              running={running}
-              agentAvailable={agentAvailable}
-              onRun={runAgent}
-              decision={{
-                launchName: info.launch.name,
-                suggested: callToDecision(recommendation(info.state)),
-                live,
-                recorded: decisions[`${snap.source}:${info.launch.id}`],
-                preview: (d, note) => decisionUpdate(info.launch, snap, d, { note, execUpdate: execUpdate(shown.text) }),
-                record: recordDecision,
-              }}
-            />
-          </div>
-        </section>
-      )}
+        {tab === 'launches' && (
+          <section className={cx('band')}>
+            <div className={cx('wrap')}>
+              <header className={cx('pageHead')}>
+                <div className={cx('headTools')}>{picker}</div>
+                {info && L ? (
+                  <>
+                    <p className={cx('eyebrow')}>
+                      {L.milestone} · Tier {L.tier} · launches {fmtDate(L.launchDate)} · <Term t="go/no-go" /> {fmtDate(info.goNoGo)} · PM {L.pm ?? 'unassigned'}
+                    </p>
+                    <h1>{launchHeadline}</h1>
+                    <p className={cx('lede')}>
+                      <Status tone={STATE_TONE[info.state]}>{STATE_LABEL[info.state]}</Status> {L.summary}
+                    </p>
+                    <nav className={cx('jump')} aria-label="On this page">
+                      {[
+                        ['sec-gates', 'Gates'],
+                        ['sec-brief', 'Brief'],
+                        ['sec-decision', 'Decision'],
+                        ['sec-quality', 'Data quality'],
+                      ].map(([id, label]) => (
+                        <a
+                          key={id}
+                          href={`#${id}`}
+                          onClick={(e) => {
+                            e.preventDefault();
+                            jump(id);
+                          }}
+                        >
+                          {label}
+                        </a>
+                      ))}
+                    </nav>
+                  </>
+                ) : (
+                  <>
+                    <h1>{launchHeadline}</h1>
+                    <p className={cx('lede')}>A launch is a project with a tier and a target date. Switch to Sample data to explore.</p>
+                  </>
+                )}
+              </header>
 
-      {info && (
-        <section className={cx('band', 'bandTight')}>
-          <p className={cx('wrap', 'step')} id="field" data-tour="field">
-            <b>3</b> Get the field ready: Sales, CS and Support
-          </p>
-          <FieldReadiness info={info} snap={snap} agentAvailable={agentAvailable} onRegenerate={() => regenerateFieldBrief(info.launch)} />
-        </section>
-      )}
+              {info && shown && (
+                <>
+                  <section className={cx('sec')} id="sec-gates" aria-labelledby="gates-h">
+                    <SectionHead id="gates-h" title="Readiness gates" line="Checkpoints this launch must pass before go/no-go. At-risk gates come first." />
+                    <GatesPanel
+                      info={info}
+                      asOf={snap.asOf}
+                      onCycle={live ? undefined : cycleStatus}
+                      onEarlyAccess={() => markEarlyAccess(info.launch.id)}
+                      onOpenField={() => goTab('field')}
+                      triggerNote={triggerNotes[`${snap.source}:${info.launch.id}`]}
+                      alerts={
+                        info.risk
+                          ? (() => {
+                              const p = proposeAlerts(snap, info.launch);
+                              return {
+                                alerts: p.alerts.filter((a) => !alerted.has(`${snap.source}:${a.id}`)),
+                                noTicketGates: p.noTicketGates,
+                                live,
+                                send: sendAlerts,
+                              };
+                            })()
+                          : undefined
+                      }
+                    />
+                  </section>
 
-      <section className={cx('band', 'bandTight')}>
-        <p className={cx('wrap', 'step')} id="quality" data-tour="quality">
-          <b>4</b> Keep the tracker data clean, so reports can come straight from it
-        </p>
-        <HygienePanel
-          checks={checks}
-          clean={summary.hygiene}
-          saved={saved}
-          waiting={waiting}
-          log={log}
-          onFix={live ? undefined : fix}
-          onReset={live ? undefined : reset}
-          live={live ? { fixes: proposed.fixes, apply: applyLinearFixes } : undefined}
-        />
-      </section>
+                  <section className={cx('sec')} id="sec-brief" aria-labelledby="brief-h">
+                    <SectionHead id="brief-h" title="Go/no-go brief" line="The call, the blocking risks with owners, and an update for execs." />
+                    <BriefPanel brief={shown} running={running} agentAvailable={agentAvailable} onRun={runAgent} />
+                  </section>
 
-      <section className={cx('band', 'bandTight')}>
-        <p className={cx('wrap', 'step')} id="kpis" data-tour="kpis">
-          <b>5</b> Track delivery, and show leadership the numbers
-        </p>
-        <DeliveryKpis kpis={kpis} />
-        <div className={cx('wrap')}>
-          <div className={cx('panel')} style={{ marginTop: 24 }}>
-            <h2>Asked of engineering</h2>
-            <small>What this process needs from engineers, and what it doesn&apos;t</small>
-            <div className={cx('engAsk')}>
-              <div>
-                <b>Two required fields</b>
-                <span>Every ticket needs only a tier and a docs impact (yes or no). Everything else is read from the tracker.</span>
-              </div>
-              <div>
-                <b>No new meetings</b>
-                <span>Readiness is scored from the tickets engineers already update. The go/no-go review stays the only meeting.</span>
-              </div>
-              <div>
-                <b>A digest, not pings</b>
-                <span>Status goes out in one digest. Engineers aren&apos;t chased one ping at a time; only a ticket owner gets a risk alert.</span>
-              </div>
+                  <section className={cx('sec')} id="sec-decision" aria-labelledby="decision-h">
+                    <SectionHead
+                      id="decision-h"
+                      title="Decision"
+                      line={
+                        <>
+                          A person makes the call. The readiness rules suggest <strong>{DECISION_LABEL[callToDecision(recommendation(info.state))]}</strong>.
+                        </>
+                      }
+                    />
+                    <div className={cx('card')}>
+                      <DecisionBar
+                        key={`${snap.source}:${info.launch.id}`}
+                        d={{
+                          launchName: info.launch.name,
+                          suggested: callToDecision(recommendation(info.state)),
+                          live,
+                          recorded: decisions[`${snap.source}:${info.launch.id}`],
+                          preview: (d, note) => decisionUpdate(info.launch, snap, d, { note, execUpdate: execUpdate(shown.text) }),
+                          record: recordDecision,
+                        }}
+                      />
+                    </div>
+                  </section>
+                </>
+              )}
+
+              <section className={cx('sec')} id="sec-quality" aria-labelledby="quality-h">
+                <SectionHead id="quality-h" title="Tracker data quality" line="Clean tickets mean reports come straight from the tracker, with no cleanup." />
+                <HygienePanel
+                  checks={checks}
+                  clean={summary.hygiene}
+                  saved={saved}
+                  waiting={waiting}
+                  log={log}
+                  onFix={live ? undefined : fix}
+                  onReset={live ? undefined : reset}
+                  live={live ? { fixes: proposed.fixes, apply: applyLinearFixes } : undefined}
+                />
+              </section>
             </div>
-          </div>
-        </div>
-      </section>
+          </section>
+        )}
 
-      </>
-      )}
+        {tab === 'field' && (
+          <section className={cx('band')}>
+            <div className={cx('wrap')}>
+              <header className={cx('pageHead')}>
+                <p className={cx('eyebrow')}>Field readiness · Sample data</p>
+                <h1>
+                  {fieldReady} of {summary.infos.length} launches field ready
+                </h1>
+                <p className={cx('lede')}>
+                  Sales, <Term t="CS" /> and Support should hear what is shipping before customers ask, and catch up on what already shipped.
+                </p>
+              </header>
+              <CatchUpView
+                asOf={snap.asOf}
+                shipped={shipped}
+                latest={drafts.find((d) => d.kind === 'catchup' && d.status !== 'discarded')}
+                onDraft={draftCatchUp}
+                onApprove={approveDraft}
+                onDiscard={discardDraft}
+              />
+              <ApprovalsView drafts={drafts} triggers={triggers} onApprove={approveDraft} onDiscard={discardDraft} />
+              {info && (
+                <section className={cx('sec')} aria-labelledby="fb-h">
+                  <SectionHead
+                    id="fb-h"
+                    title="Field brief and readiness"
+                    line="A one-page brief for Sales, CS and Support, and who has opened it."
+                    aside={picker}
+                  />
+                  <FieldReadiness info={info} snap={snap} agentAvailable={agentAvailable} onRegenerate={() => regenerateFieldBrief(info.launch)} />
+                </section>
+              )}
+            </div>
+          </section>
+        )}
+
+        {tab === 'okrs' && <OkrsView infos={summary.infos} snap={snap} live={live} onSelectLaunch={openLaunch} />}
       </main>
 
-      <Tour steps={TOUR} open={touring && tab === 'board'} onClose={() => setTouring(false)} />
+      <Tour steps={TOUR} open={touring && tab === 'overview'} onClose={() => setTouring(false)} />
 
       <PasscodeDialog open={dlg != null} error={dlg?.error} onSubmit={(p) => closeDialog(p)} onCancel={() => closeDialog(null)} />
 
-      <footer className={cx('band', 'bandTight')}>
+      <footer className={cx('band', 'foot')}>
         <div className={cx('wrap')}>
           {live
-            ? 'Live data from Linear, seeded with a fictional product org. Built by Austin Watson as a working prototype of launch readiness tooling.'
-            : 'Sample data for a fictional product org; dates are relative to today. Built by Austin Watson as a working prototype of launch readiness tooling.'}{' '}
-          <a href="/one-pager" style={{ color: 'var(--sky)' }}>
-            One-pager
-          </a>
+            ? 'Live data from Linear, seeded with a fictional product org.'
+            : 'Sample data for a fictional product org; dates are relative to today.'}{' '}
+          Built by Austin Watson as a working prototype of launch readiness tooling.{' '}
+          <a href="/one-pager">One-pager</a>
         </div>
       </footer>
     </>

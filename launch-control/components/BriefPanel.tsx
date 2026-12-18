@@ -5,8 +5,8 @@ import type { BriefCheck } from '@/lib/agent/verify';
 import { PAST_LAUNCH_CALLS, pastAgreement } from '@/lib/agent/pastAgreement';
 import { execUpdate } from '@/lib/brief/parse';
 import BriefText from './BriefText';
-import DecisionBar, { type DecisionProps } from './DecisionBar';
 import { cx } from './cx';
+import { Details } from './ui';
 
 export interface Brief {
   launchId: string;
@@ -28,12 +28,12 @@ export interface Brief {
 function PastAgreement() {
   const a = pastAgreement();
   return (
-    <details className={cx('past')}>
-      <summary>
-        Agreement with rules across past launches: {a.matched} of {a.total} ({a.pct}%) <small>· sample data</small>
-      </summary>
+    <>
+      <h3>
+        Agreement with the rules on past launches: {a.matched} of {a.total} ({a.pct}%) <small>· sample data</small>
+      </h3>
       <div className={cx('tablewrap')}>
-        <table className={cx('tbl', 'tblFit')}>
+        <table className={cx('tbl')}>
           <thead>
             <tr>
               <th>Past launch (sample)</th>
@@ -51,13 +51,13 @@ function PastAgreement() {
                 </td>
                 <td>{r.rules}</td>
                 <td>{r.ai}</td>
-                <td>{r.rules === r.ai ? '✓' : '✗'}</td>
+                <td>{r.rules === r.ai ? 'Yes' : 'No'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </details>
+    </>
   );
 }
 
@@ -65,9 +65,10 @@ function Checks({ check, against }: { check: BriefCheck; against: string }) {
   const n = check.cited.length;
   return (
     <>
+    <h3>Checked against the data</h3>
     <p className={cx('checks')}>
       {check.unknown.length ? (
-        <span className={cx('bad')}>
+        <span className={cx('flag')}>
           ⚠ {check.unknown.length} issue ID{check.unknown.length > 1 ? 's' : ''} not in {against}: {check.unknown.join(', ')}
         </span>
       ) : (
@@ -79,10 +80,10 @@ function Checks({ check, against }: { check: BriefCheck; against: string }) {
       {check.agrees ? (
         <span>✓ call passes the readiness rules</span>
       ) : (
-        <span className={cx('bad')}>⚠ readiness rules say {check.rulesCall}</span>
+        <span className={cx('flag')}>⚠ readiness rules say {check.rulesCall}</span>
       )}
       {check.extraRisks && (
-        <span className={cx('bad')}>
+        <span className={cx('flag')}>
           {' · '}⚠ lists {check.riskBullets} blocking risks; {check.riskGates} gate{check.riskGates === 1 ? ' is' : 's are'} at risk
         </span>
       )}
@@ -97,13 +98,11 @@ export default function BriefPanel({
   running,
   agentAvailable,
   onRun,
-  decision,
 }: {
   brief: Brief;
   running: boolean;
   agentAvailable: boolean;
   onRun: () => void;
-  decision?: DecisionProps;
 }) {
   const [copyLabel, setCopyLabel] = useState('Copy exec update');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -124,57 +123,50 @@ export default function BriefPanel({
   };
 
   return (
-    <aside className={cx('panel', 'brief')} aria-live="polite" id="brief" data-tour="brief">
-      <h2>Go/no-go brief</h2>
-      <div className={cx('src')}>
-        {brief.kind === 'ai' ? (
-          <>
-            <span className={cx('pill', 'ai')}>Claude agent</span>
-            <span>
-              {brief.saved ? 'written earlier today (saved run)' : `written ${brief.at}`}
-              {brief.meta && ` in ${(brief.meta.ms / 1000).toFixed(1)} s · ${brief.meta.toolCalls} tool call${brief.meta.toolCalls === 1 ? '' : 's'}`}
-            </span>
-          </>
-        ) : (
-          <>
-            <span className={cx('pill')}>Readiness rules (no AI)</span>
-            <span>updates live as tickets move</span>
-          </>
-        )}
+    <aside className={cx('card', 'brief')} aria-live="polite" aria-label="Go/no-go brief" data-tour="brief">
+      <div className={cx('cardHead')}>
+        <p className={cx('src')}>
+          {brief.kind === 'ai'
+            ? `Written by Claude ${brief.saved ? 'earlier today' : `at ${brief.at}`}${brief.meta ? ` in ${(brief.meta.ms / 1000).toFixed(1)} s` : ''}`
+            : 'Written by the readiness rules (no AI). Updates as tickets move.'}
+        </p>
+        <div className={cx('btns')}>
+          <button type="button" className={cx('go', running && 'working')} disabled={running} onClick={onRun}>
+            {running ? 'Agent is reading the tracker…' : agentAvailable ? 'Run readiness agent' : 'Run readiness check'}
+          </button>
+          <button type="button" className={cx('ghost')} onClick={copy}>
+            {copyLabel}
+          </button>
+        </div>
       </div>
-      {brief.kind === 'ai' && brief.check && !brief.stale && !running && (
-        <Checks check={brief.check} against={brief.checkedAgainst ?? 'the tracker'} />
-      )}
-      <div className={cx('btns')}>
-        <button type="button" className={cx('go', running && 'working')} disabled={running} onClick={onRun}>
-          {running ? 'Agent is reading the tracker…' : agentAvailable ? 'Run readiness agent' : 'Run readiness check'}
-        </button>
-        <button type="button" className={cx('ghost')} onClick={copy}>
-          {copyLabel}
-        </button>
-      </div>
-      <ul className={cx('trace')}>
-        {brief.trace.map((t, n) => (
-          <li key={n}>{t}</li>
-        ))}
-      </ul>
       <div className={cx('out')}>
         {running && !brief.text ? (
-          <p className={cx('thinking')}>Reading the tracker and checking each gate…</p>
+          <p className={cx('empty')}>Reading the tracker and checking each gate. This takes about 20 seconds.</p>
         ) : (
-          <BriefText text={brief.text} />
+          <BriefText text={brief.text} part="main" />
         )}
         {brief.kind === 'ai' && brief.stale && (
-          <p className={cx('stale')}>Tickets may have changed since this brief. Run the agent again for a fresh read.</p>
+          <p className={cx('flag')}>Tickets may have changed since this brief. Run the agent again for a fresh read.</p>
         )}
       </div>
-      {decision && !running && <DecisionBar key={brief.launchId} d={decision} />}
-      <p className={cx('how')}>
-        The agent is Claude with three read-only tools over the tracker: list_launches, get_gates and list_issues. It
-        reads the live data, then writes the brief. The readiness rules make the go/no-go call and check the agent;
-        the agent explains it: who has to do what by when, and the update for execs. If Claude can&apos;t be reached, the
-        rules write a plain brief from the same data, so the launch review never stalls.
-      </p>
+      <Details label="Show details: next steps, exec update and checks">
+        <div className={cx('out')}>
+          <BriefText text={brief.text} part="rest" />
+        </div>
+        {brief.kind === 'ai' && brief.check && !brief.stale && !running && (
+          <Checks check={brief.check} against={brief.checkedAgainst ?? 'the tracker'} />
+        )}
+        {brief.trace.length > 0 && (
+          <>
+            <h3>What the agent read</h3>
+            <ul className={cx('trace')}>
+              {brief.trace.map((t, n) => (
+                <li key={n}>{t}</li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Details>
     </aside>
   );
 }

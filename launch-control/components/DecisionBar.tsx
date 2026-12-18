@@ -25,7 +25,6 @@ export interface DecisionProps {
 }
 
 const ORDER: Decision[] = ['go', 'conditions', 'nogo'];
-const TONE: Record<Decision, string> = { go: 'dGo', conditions: 'dCond', nogo: 'dNo' };
 
 /** Renders the update's small Markdown (paragraphs and **bold**) as text nodes, never HTML. */
 function Preview({ body }: { body: string }) {
@@ -48,16 +47,12 @@ export default function DecisionBar({ d }: { d: DecisionProps }) {
 
   return (
     <div className={cx('decision')} data-tour="decision">
-      <h3>Decision</h3>
-      <p className={cx('dsub')}>
-        The call is a person&apos;s to make. The readiness rules suggest <strong>{DECISION_LABEL[d.suggested]}</strong>.
-      </p>
       <div className={cx('btns')} role="group" aria-label="Go/no-go decision">
         {ORDER.map((k) => (
           <button
             key={k}
             type="button"
-            className={cx('dbtn', TONE[k])}
+            className={cx('dbtn')}
             aria-pressed={picked === k}
             disabled={busy}
             onClick={() => {
@@ -73,7 +68,7 @@ export default function DecisionBar({ d }: { d: DecisionProps }) {
       {picked && update && (
         <>
           {update.overrides && (
-            <p className={cx('msg', 'bad')}>
+            <p className={cx('msg', 'flag')}>
               This differs from the rules ({update.rulesCall}). You can still record it; the readiness numbers are posted with it.
             </p>
           )}
@@ -134,7 +129,7 @@ export default function DecisionBar({ d }: { d: DecisionProps }) {
         </p>
       )}
       {msg && !msg.ok && (
-        <p className={cx('msg', 'bad')} role="status">
+        <p className={cx('msg', 'flag')} role="status">
           {msg.message}
         </p>
       )}
