@@ -321,3 +321,55 @@
 .introRow .intro{margin:0}
 @media(max-width:600px){.tourCard{right:16px;bottom:16px}}
 @media(prefers-reduced-motion:reduce){.tourRing{transition:none}}
+
+/* OKRs tab: goal → objective → key results, joined by a ladder line */
+.okrTop{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px 24px;margin-bottom:8px}
+.okrTop .intro{margin:0 0 6px}
+.okrSample{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#0a2540;background:var(--amber);border-radius:6px;padding:3px 8px}
+.okrTitle{font-size:clamp(26px,3.4vw,38px);line-height:1.15;margin:12px 0 8px;max-width:none}
+.okrQuarter{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);margin-bottom:6px}
+.okrTree{--line:rgba(143,211,255,.45);max-width:1000px;margin:26px auto 0}
+.okrNode{max-width:640px;margin:0 auto}
+.okrNode h2{margin:4px 0 12px}
+.okrGoal{border-color:var(--sky)}
+.okrKind{display:block;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.okrSub{display:block;color:var(--mut);margin-top:6px}
+.okrStem{width:2px;height:28px;background:var(--line);margin:0 auto}
+.okrProg{display:flex;align-items:center;gap:10px}
+.okrMeter{flex:1;margin:0}
+.okrMeter i{background:var(--c)}
+.okrPct{font-weight:700;font-variant-numeric:tabular-nums;min-width:3.2ch;text-align:right}
+.krOn{--c:var(--sky)}.krRisk{--c:var(--amber)}.krOff{--c:var(--pink)}
+.krs{list-style:none;margin:0;padding:0;position:relative;display:grid;grid-template-columns:1fr 1fr;align-items:start;gap:20px 48px}
+.krs::before{content:"";position:absolute;left:50%;top:0;height:var(--rail,100%);width:2px;margin-left:-1px;background:var(--line)}
+.kr{position:relative;padding:0}
+.kr::before{content:"";position:absolute;top:30px;width:25px;height:2px;background:var(--line)}
+.kr:nth-child(odd)::before{right:-26px}
+.kr:nth-child(even)::before{left:-26px}
+.krOpen{border-color:var(--sky)}
+.krHead{display:block;width:100%;text-align:left;background:none;border:0;border-radius:14px;padding:clamp(16px,2.4vw,22px)}
+.krHead:hover{background:rgba(143,211,255,.04)}
+.krName{display:block;font-size:17px;font-weight:600;line-height:1.35;margin:6px 0 14px}
+.krStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px;font-variant-numeric:tabular-nums}
+.krStats small{display:block;font-size:12px;color:var(--mut)}
+.krStats b{color:var(--sky)}
+.krStats .krNote{color:var(--mut)}
+.krFoot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;margin-top:10px;font-size:13px;color:var(--mut)}
+.krMore{color:var(--sky);white-space:nowrap}
+.krMore::after{content:" ▸"}
+.krOpen .krMore::after{content:" ▾"}
+.krBody{border-top:1px solid var(--edge);padding:12px clamp(8px,1.6vw,14px) 16px}
+.krBody>p{margin:0 6px 8px;font-size:14px;color:var(--mut)}
+.krBody ul{list-style:none;margin:0;padding:0}
+.krBody .weekRow small{color:var(--mut)}
+.krSrc{display:block;margin:8px 6px 0;font-size:12px;color:var(--mut)}
+.okrLegend{max-width:none;border-top:0;margin-top:20px}
+.okrEmpty{max-width:640px;margin:26px auto 0}
+@media(max-width:760px){
+  .okrNode{max-width:none}
+  .okrStem{margin:0 0 0 14px}
+  .krs{grid-template-columns:minmax(0,1fr);gap:16px;padding-left:34px}
+  .krs::before{left:15px}
+  .kr:nth-child(n)::before{left:-20px;right:auto;width:20px}
+  .krStats{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:10px}
+}

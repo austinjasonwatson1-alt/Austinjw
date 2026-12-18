@@ -7,3 +7,4 @@ export * from './decision';
 export * from './kpis';
 export * from './drafts';
 export * from './autonomy';
+export * from './okrs';

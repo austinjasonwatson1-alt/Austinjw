@@ -38,6 +38,7 @@ import GatesPanel from './GatesPanel';
 import type { Recorded } from './DecisionBar';
 import ApprovalsView from './ApprovalsView';
 import CatchUpView from './CatchUpView';
+import OkrsView from './OkrsView';
 import DeliveryKpis from './DeliveryKpis';
 import { DRAFT_KIND_LABEL, type Draft, type DraftKind } from './DraftCard';
 import HygienePanel, { type LogEntry } from './HygienePanel';
@@ -62,16 +63,18 @@ const TOUR: TourStep[] = [
   { target: 'decision', title: 'A person makes the call', text: 'Record Go, Go with conditions or No-go. It is previewed, then posted as a status update with the numbers behind it.' },
   { target: 'quality', title: 'Clean data, no cleanup', text: 'Find tickets with no owner, no date or no recent update, and fix the safe ones in one click. Every change is logged.' },
   { target: 'kpis', title: 'Numbers for leadership', text: 'Delivery KPIs from the tracker as it is today, each with a target.' },
-  { target: 'tabs', title: 'Catch-up and Approvals', text: 'Catch-up shows what shipped without telling Servicing and drafts one note. Approvals holds the drafts made automatically when work moves to review, so Docs and Servicing hear early.' },
+  { target: 'tabs', title: 'Catch-up, Approvals and OKRs', text: 'Catch-up shows what shipped without telling Servicing and drafts one note. Approvals holds the drafts made automatically when work moves to review, so Docs and Servicing hear early. OKRs sketches how this work ladders up to company goals.' },
 ];
 
-type Tab = 'board' | 'catchup' | 'approvals';
+type Tab = 'board' | 'catchup' | 'approvals' | 'okrs';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'board', label: 'Readiness board' },
   { id: 'catchup', label: 'Catch-up' },
   { id: 'approvals', label: 'Approvals' },
+  { id: 'okrs', label: 'OKRs' },
 ];
-const tabFromHash = (h: string): Tab => (h === '#catch-up' ? 'catchup' : h === '#approvals' ? 'approvals' : 'board');
+const tabFromHash = (h: string): Tab =>
+  h === '#catch-up' ? 'catchup' : h === '#approvals' ? 'approvals' : h === '#okrs' ? 'okrs' : 'board';
 /** Minutes a person would spend writing each draft by hand (estimates, labelled as such in the UI). */
 const DRAFT_MINUTES: Record<DraftKind, number> = { docs: 30, heads: 15, catchup: 30 };
 /** Short ids (L1) read well in logs; Linear's project slugs don't, so use the name. */
@@ -855,6 +858,16 @@ export default function LaunchControl() {
         />
       )}
       {tab === 'approvals' && <ApprovalsView drafts={drafts} triggers={triggers} onApprove={approveDraft} onDiscard={discardDraft} />}
+      {tab === 'okrs' && (
+        <OkrsView
+          infos={summary.infos}
+          live={live}
+          onSelectLaunch={(id) => {
+            select(id);
+            goTab('board');
+          }}
+        />
+      )}
 
       {tab === 'board' && (
       <>

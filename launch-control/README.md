@@ -30,6 +30,7 @@ Launch Control reads the tracker, scores every launch against its readiness gate
 | **Tracker data quality** | Flags open tickets with no owner, no due date, no update in 14+ days, or no launch. Demo: auto-fix. Linear: review the proposed fixes, then apply the ticked ones. |
 | **Manual work removed** | A log of what was automated and an estimate of minutes saved (45 min per readiness sweep, 3 min per ticket fix). |
 | **Live or sample data** | One switch. Demo data is the default so the app always works. |
+| **OKRs tab** | A rough first sketch (sample data, labelled) of how readiness work could ladder up: a company goal, a Servicing objective and four key results with baseline, target, current value, owning team, progress and status. Open a key result to see which launches on the board move it, from their gates. |
 | **Guided tour and phone layout** | A 60-second tour (9 steps, Esc to close) for people who open the link alone. On a phone a sticky bar jumps to Gates, Brief, Data quality and KPIs. Clicks (status changes, drafts, approvals, decisions) are kept for the browser session, until Reset. |
 | **Daily refresh** | A Vercel cron job (`/api/cron/daily`, 10:00 UTC) re-dates the seeded Linear sample data to today and pre-generates the saved Claude briefs, so the link looks right every morning without anyone running a script. |
 
