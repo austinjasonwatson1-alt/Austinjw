@@ -9,12 +9,12 @@ const kr = (id: string) => okrs.krs.find((k) => k.id === id)!;
 describe('OKR progress', () => {
   it('measures how far current has moved from baseline toward target', () => {
     expect(pct(krProgress(kr('kr1')))).toBe(49); // 55% → 72% of the way to 90%
-    expect(pct(krProgress(kr('kr4')))).toBe(36); // 35% → 44% of the way to 60%
+    expect(pct(krProgress(kr('kr4')))).toBe(20); // 35% → 40% of the way to 60%
   });
 
   it('handles lower-is-better metrics', () => {
     expect(pct(krProgress(kr('kr2')))).toBe(55); // 14 days → 8, target 3
-    expect(pct(krProgress(kr('kr3')))).toBe(53); // 120 tickets → 104, target 90
+    expect(pct(krProgress(kr('kr3')))).toBe(80); // 120 tickets → 96, target 90
     expect(krProgress({ baseline: 14, target: 3, current: 16 })).toBe(0); // got worse
     expect(krProgress({ baseline: 14, target: 3, current: 2 })).toBe(1); // beat the target
     expect(krProgress({ baseline: 5, target: 5, current: 5 })).toBe(1);
@@ -25,7 +25,8 @@ describe('OKR progress', () => {
   });
 
   it('averages the key results for the objective', () => {
-    expect(pct(objectiveProgress(okrs.krs))).toBe(48);
+    expect(pct(objectiveProgress(okrs.krs))).toBe(51);
+    expect(okrs.krs.map((k) => krStatus(pct(krProgress(k))))).toEqual(['risk', 'risk', 'on', 'off']);
     expect(objectiveProgress([])).toBe(0);
   });
 

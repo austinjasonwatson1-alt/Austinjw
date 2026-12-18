@@ -217,6 +217,7 @@
 .draftTitle{font-weight:600}
 .draftNote{color:var(--warn)}
 .draftBody{max-height:360px;overflow:auto}
+.draft .linkish{align-self:flex-start;text-align:left}
 
 /* ---------- Field readiness ---------- */
 .fBody{display:flex;flex-direction:column;gap:var(--s1)}
@@ -227,7 +228,8 @@
 .fQs{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:12px}
 .fQs b,.fQs span{display:block}
 .fQs span{color:var(--mut)}
-.fTeams{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s3);flex:1}
+.fTeams{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--s3)}
+.fieldCheck{align-self:start}
 .fTeamHead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px var(--s1);margin-bottom:var(--s1)}
 .fBar{display:grid;grid-template-columns:140px minmax(0,1fr) 48px;gap:12px;align-items:center;font-size:var(--t-cap);color:var(--mut);padding:4px 0}
 .fBar b{color:var(--ink);text-align:right}
@@ -298,3 +300,28 @@
 .switch[aria-checked=true] i::after{transform:translateX(16px);background:#0a2540}
 .switch span{width:24px}
 .simRow{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s2);padding:var(--s2) 0;border-top:1px solid var(--edge);border-bottom:1px solid var(--edge)}
+
+/* ---------- OKR ladder: goal → objective → key results ---------- */
+.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.ladder{display:flex;flex-direction:column;align-items:center}
+.ladderNode{width:min(100%,600px);text-align:center;align-items:center;gap:var(--s1)}
+.ladderNode .okrProg{width:100%;max-width:440px;margin-top:var(--s1)}
+.ladderLink{position:relative;width:2px;height:var(--s4);background:rgba(255,255,255,.35)}
+.ladderLink::after{content:'';position:absolute;left:50%;bottom:-1px;width:8px;height:8px;border-right:2px solid rgba(255,255,255,.55);border-bottom:2px solid rgba(255,255,255,.55);transform:translateX(-50%) rotate(45deg)}
+.ladder .krs{position:relative;width:100%;padding-top:var(--s3)}
+/* A bracket from the objective's line to each key result card. */
+.ladder .krs::before{content:'';position:absolute;top:0;left:calc((100% - 3 * var(--s2)) / 8 - 1px);right:calc((100% - 3 * var(--s2)) / 8 - 1px);height:2px;background:rgba(255,255,255,.35)}
+.ladder .kr{position:relative}
+.ladder .kr::before{content:'';position:absolute;top:calc(var(--s3) * -1);left:50%;width:2px;height:var(--s3);margin-left:-1px;background:rgba(255,255,255,.35)}
+.ladder .ladderLink:has(+ .srOnly + .krs)::after{display:none}
+.ladderNote{margin-top:var(--s2);align-self:flex-start}
+@media(max-width:1000px){
+  .ladder .krs::before{left:calc((100% - var(--s2)) / 4 - 1px);right:calc((100% - var(--s2)) / 4 - 1px)}
+  .ladder .kr:nth-child(n+3)::before{display:none}
+}
+@media(max-width:480px){
+  .ladder .krs{padding-top:0}
+  .ladder .krs::before,.ladder .kr::before{display:none}
+  .ladder .ladderLink:has(+ .srOnly + .krs)::after{display:block}
+  .ladder .krs{gap:var(--s2)}
+}

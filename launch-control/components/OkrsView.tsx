@@ -23,7 +23,7 @@ import {
 import type { TrackerSnapshot } from '@/lib/tracker/types';
 import TeamKpis from './TeamKpis';
 import { cx } from './cx';
-import { Details, SectionHead, STATE_TONE, Status, toneClass, type Tone } from './ui';
+import { Details, STATE_TONE, Status, toneClass, type Tone } from './ui';
 
 const KR_TONE: Record<KrStatus, Tone> = { on: 'ok', risk: 'risk', off: 'off' };
 
@@ -119,10 +119,9 @@ export default function OkrsView({
           <header className={cx('pageHead')}>
             <p className={cx('eyebrow')}>OKRs: from launch readiness to company goals · Sample data, rough first pass</p>
             <h1>{okrs ? `Servicing objective: ${objPercent}% to target` : `No OKRs drafted for ${quarter}`}</h1>
-            {okrs && <Progress percent={objPercent} status={objStatus} label="Objective progress, the average of its key results" />}
             <p className={cx('lede')}>
               {okrs
-                ? `Company goal: ${okrs.goal}. Objective for ${okrs.quarter}: ${okrs.objective}.`
+                ? 'How launch readiness work ladders up: the company goal, the Servicing objective, and the key results that move it.'
                 : `This first pass only covers ${DEFAULT_QUARTER}.`}
             </p>
             <div className={cx('headTools')}>
@@ -140,17 +139,30 @@ export default function OkrsView({
           </header>
 
           {okrs && (
-            <section className={cx('sec')} aria-labelledby="krs-h">
-              <SectionHead
-                id="krs-h"
-                title="Key results"
-                line="The objective's progress is the average of these. Each shows how far it has moved from baseline to target. On track at 60%+, at risk at 30 to 59%, off track below 30%."
-              />
-              <ul className={cx('cards2', 'krs')} aria-label="Key results">
+            <section className={cx('sec', 'ladder')} aria-label="Company goal, objective and key results">
+              <div className={cx('card', 'ladderNode')}>
+                <small>Company goal</small>
+                <h2>{okrs.goal}</h2>
+              </div>
+              <span className={cx('ladderLink')} aria-hidden="true" />
+              <div className={cx('card', 'ladderNode')}>
+                <small>Servicing objective · {okrs.quarter}</small>
+                <h2>{okrs.objective}</h2>
+                <Progress percent={objPercent} status={objStatus} label="Objective progress, the average of its key results" />
+                <small>Progress is the average of the {okrs.krs.length} key results below.</small>
+              </div>
+              <span className={cx('ladderLink')} aria-hidden="true" />
+              <h2 id="krs-h" className={cx('srOnly')}>
+                Key results
+              </h2>
+              <ul className={cx('cards4', 'krs')} aria-labelledby="krs-h">
                 {okrs.krs.map((kr, i) => (
                   <KrCard key={kr.id} kr={kr} n={i + 1} infos={infos} live={live} onSelectLaunch={onSelectLaunch} />
                 ))}
               </ul>
+              <p className={cx('hint', 'ladderNote')}>
+                Each key result shows how far it has moved from baseline to target: on track at 60%+, at risk at 30 to 59%, off track below 30%.
+              </p>
             </section>
           )}
 

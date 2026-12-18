@@ -68,7 +68,7 @@ const SAMPLE: TeamKpis[] = [
     kpis: [
       { id: 'allGates', name: 'Launches passing every readiness gate', kind: 'Leading', unit: 'percent', target: 90, lowerIsBetter: false, trend: [55, 58, 63, 66, 70, 72] },
       { id: 'overdue', name: 'Gate items overdue', kind: 'Leading', unit: 'count', target: 2, lowerIsBetter: true, trend: [7, 6, 6, 5, 4, 2] },
-      { id: 'adoption', name: '30-day adoption among target customers', kind: 'Lagging', unit: 'percent', target: 60, lowerIsBetter: false, trend: [35, 37, 39, 40, 42, 44] },
+      { id: 'adoption', name: '30-day adoption among target customers', kind: 'Lagging', unit: 'percent', target: 60, lowerIsBetter: false, trend: [35, 37, 38, 40, 41, 40] },
     ],
   },
 ];
