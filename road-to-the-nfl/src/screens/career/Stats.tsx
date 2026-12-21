@@ -4,7 +4,9 @@ import { careerTotals } from '../../career/career';
 import { accentFor } from '../../career/look';
 import { addLegacy, readSettings } from '../../career/story';
 import { careerReport } from '../../career/report';
-import { type Career } from '../../career/types';
+import { type Career, type Highlight } from '../../career/types';
+import { Trophies } from './Trophies';
+import { HighlightPlayer } from './HighlightPlayer';
 import { Stat } from './shared';
 import { RecordBookView } from './Schedule';
 
@@ -118,10 +120,12 @@ export function Stats({ c, hideTotals = false }: { c: Career; hideTotals?: boole
 
 export function Summary({ c, onMenu }: { c: Career; onMenu: () => void }) {
   const s = c.summary!;
+  const [watch, setWatch] = useState<Highlight | null>(null);
   useEffect(() => {
     const first = c.history[0]?.year ?? c.year;
     addLegacy({ name: c.kicker.name, years: `${first}-${c.year}`, verdict: s.verdict, points: s.points, nflPoints: s.nflPoints, longest: s.longest, titles: s.titles.length, honors: s.honors.length });
   }, []);
+  if (watch) return <HighlightPlayer c={c} h={watch} onBack={() => setWatch(null)} />;
   return (
     <div className="screen panel-screen" style={{ '--accent': accentFor(c.team) } as CSSProperties}>
       <div className="panel-wrap">
@@ -139,20 +143,7 @@ export function Summary({ c, onMenu }: { c: Career; onMenu: () => void }) {
           <Stat k="Longest" v={s.longest} />
           <Stat k="NFL seasons" v={s.nflSeasons} />
         </div>
-        {(s.titles.length > 0 || s.honors.length > 0) && (
-          <div className="trophies">
-            {s.titles.map((h) => (
-              <div key={h} className="trophy title">
-                🏆 {h}
-              </div>
-            ))}
-            {s.honors.map((h, i) => (
-              <div key={h + i} className="trophy">
-                {h}
-              </div>
-            ))}
-          </div>
-        )}
+        <Trophies c={c} onWatch={setWatch} />
         <Stats c={c} hideTotals />
         <div className="btn-row">
           <button className="primary" onClick={onMenu}>

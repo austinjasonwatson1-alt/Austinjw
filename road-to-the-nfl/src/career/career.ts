@@ -1,6 +1,7 @@
 // The career state machine. Every function takes a Career and returns a new one (no UI code).
 
 import { CONFIG, type Weather } from '../config';
+import { backfillTimeline, fromNews, mark } from './timeline';
 import { Rng } from '../sim/rng';
 import { COLLEGES, FIRST, HS_COLORS, LAST, MASCOTS, NFL_TEAMS, TOWNS } from './data';
 import { GameSim, type GameSetup, type StatContext } from './gamesim';
@@ -26,6 +27,7 @@ function rngFor(c: Career, salt: string): Rng {
 }
 
 function news(c: Career, text: string) {
+  fromNews(c, text);
   c.news.unshift(`${c.year} · ${text}`);
   c.news = c.news.slice(0, 40);
 }
@@ -160,6 +162,8 @@ export function newCareer(slot: number, kicker: KickerProfile, seed: number): Ca
     lastTen: [],
     honors: [],
     titles: [],
+    timeline: [],
+    highlights: [],
     news: [],
     longest: 0,
     unsignedWeeks: 0,
@@ -302,9 +306,18 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
   }
   const won = us > them;
   const gwMade = fgs.some((k) => k.gw && k.made);
+  const where = `${g.home ? 'vs' : 'at'} ${g.opp.name}${g.label ? ` (${g.label})` : ''}`;
   if (gwMade && won) {
     pts += P.gameWinner;
     notes.push('Game-winning kick.');
+    const gw = fgs.filter((k) => k.gw && k.made).pop()!;
+    mark(c, 'clutch', `Game-winning ${gw.d}-yarder ${where}, ${us}-${them}`);
+  }
+  // The first field goal at each level.
+  const firstFg = fgs.find((k) => k.made);
+  if (firstFg && !c.log.some((k) => k.stage === stageLevel(c.stage) && k.made && !k.xp)) {
+    const lvlName = c.stage === 'hs' ? 'varsity' : c.stage === 'college' ? 'college' : 'NFL';
+    mark(c, 'firstFg', `First ${lvlName} field goal: ${firstFg.d} yards ${where}`);
   }
   const bestToday = fgs.filter((k) => k.made).reduce((m, k) => Math.max(m, k.d), 0);
   if (bestToday > c.longest) {
@@ -476,6 +489,11 @@ const PLAYOFF_LABELS = {
   college: ['CFP First Round', 'CFP Quarterfinal', 'CFP Semifinal', 'National Championship'],
   nfl: ['Wild Card', 'Divisional Round', 'Conference Championship', 'Super Bowl'],
 };
+
+/** The last game of the playoffs: the state final, the national title game, the Super Bowl. */
+export function isTitleGame(g: SchedGame): boolean {
+  return g.playoff && Object.values(PLAYOFF_LABELS).some((l) => l[l.length - 1] === g.label);
+}
 
 function advanceSchedule(c: Career, rng: Rng) {
   if (c.role === 'unsigned') return;
@@ -1181,8 +1199,10 @@ export function campCost(from: number, to: number) {
 /** Fill in fields added after a save was made (records, standings). */
 export function migrateCareer(c0: Career): Career {
   const needBooks = c0.collegeBooks === undefined && (c0.stage === 'college' || c0.history.some((h) => h.stage === 'college'));
-  if (c0.records !== undefined && c0.standings !== undefined && c0.counters !== undefined && !needBooks && c0.league !== undefined && c0.milestones !== undefined) return c0;
+  if (c0.records !== undefined && c0.standings !== undefined && c0.counters !== undefined && !needBooks && c0.league !== undefined && c0.milestones !== undefined && c0.timeline !== undefined) return c0;
   const c = clone(c0);
+  if (c.timeline === undefined) c.timeline = backfillTimeline(c);
+  c.highlights = c.highlights ?? [];
   const rng = rngFor(c, 'migrate');
   if (c.records === undefined) {
     const scope: RecordScope = c.stage === 'hs' ? 'school' : c.stage === 'college' ? 'program' : 'nfl';

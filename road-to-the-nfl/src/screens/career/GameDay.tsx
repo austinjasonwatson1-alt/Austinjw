@@ -2,13 +2,15 @@ import { CountUp } from '../../ui/CountUp';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { sound } from '../../audio/sound';
 import { CONFIG } from '../../config';
-import { gameSetup, recordGame, type GameSummary } from '../../career/career';
+import { gameSetup, isTitleGame, recordGame, type GameSummary } from '../../career/career';
+import { tidy } from '../../career/timeline';
+import { addHighlights, highlightScore, highlightTags } from '../../career/highlights';
 import { GameSim, type AskMoment, type KickMoment, type KickoffMoment, type TickerLine } from '../../career/gamesim';
 import { applyPress, effectiveSkills, hasTrait } from '../../career/story';
 import { earnMult } from '../../career/business';
 import { kickPoints } from '../../career/progression';
 import { accentFor, kitFor, oppKitFor } from '../../career/look';
-import type { Career, SchedGame } from '../../career/types';
+import type { Career, Highlight, SchedGame } from '../../career/types';
 import { KickScene } from '../../kick/KickScene';
 import { describeWind, kickoffGoalLineYd, type KickoffInfo, type KickoffType, type KickSetup } from '../../kick/physics';
 import { longTargets } from '../../career/records';
@@ -35,6 +37,11 @@ export function GameDay({ career, game, onFinish }: Props) {
   const [fast, setFast] = useState(career.role !== 'starter');
   const [summary, setSummary] = useState<{ c: Career; s: GameSummary } | null>(null);
   const madeRef = useRef(false);
+  // Big makes this game, saved to the highlight reel once the game is recorded.
+  const reelRef = useRef<Highlight[]>([]);
+  // A long make earlier this game is the new mark to beat (the books update after the game).
+  const bestToday = useRef(0);
+  const marks = () => longTargets(career).map((t) => ({ ...t, value: Math.max(t.value, bestToday.current) }));
   const kickNo = useRef(0);
   const tickerRef = useRef<HTMLDivElement>(null);
   const accent = accentFor(career.team);
@@ -73,6 +80,7 @@ export function GameDay({ career, game, onFinish }: Props) {
         if (step.done) {
           window.clearInterval(id);
           const res = recordGame(career, sim);
+          addHighlights(res.career, reelRef.current);
           setSummary({ c: res.career, s: res.summary });
           setPhase('post');
         }
@@ -187,7 +195,7 @@ export function GameDay({ career, game, onFinish }: Props) {
         pointsOnMake={kickPoints({ d: moment.distance, made: true, xp: moment.xp, pressure: moment.pressure, gw: false, q: 1, clock: '', by: 'me' }) * CONFIG.career.points.levelMult[career.level] * earnMult(career)}
         iced={moment.iced ? `${game.opp.name} call timeout to ice ${career.kicker.name.split(' ')[0]}.` : null}
         clutch={moment.tag === 'GAME-WINNER' ? 'winner' : moment.tag === 'TO TIE' ? 'tie' : moment.tag === 'GO-AHEAD' ? 'lead' : null}
-        recordLong={moment.xp ? null : longTargets(career)}
+        recordLong={moment.xp ? null : marks()}
         endzone={(game.home ? team : game.opp).name.split(' ').slice(-1)[0].toUpperCase()}
         board={[
           game.home ? `${game.opp.short} ${moment.them}   ${team.short} ${moment.us}` : `${team.short} ${moment.us}   ${game.opp.short} ${moment.them}`,
@@ -198,8 +206,44 @@ export function GameDay({ career, game, onFinish }: Props) {
         weatherLabel={`${CONFIG.weather[game.weather].label} · ${game.tempF}°`}
         seed={career.seed + game.week * 101 + kickNo.current}
         bug={<ScoreBug us={team} them={game.opp} usScore={moment.us} themScore={moment.them} q={moment.q} clock={moment.clock} home={game.home} />}
-        onResult={(r) => {
+        onResult={(r, shot) => {
           madeRef.current = r.made;
+          if (moment.xp) return;
+          const targets = marks();
+          if (r.made) bestToday.current = Math.max(bestToday.current, moment.distance);
+          const clutch = moment.tag === 'GAME-WINNER' ? 'winner' : moment.tag === 'TO TIE' ? 'tie' : moment.tag === 'GO-AHEAD' ? 'lead' : null;
+          const info = { distance: moment.distance, made: r.made, record: targets.some((t) => moment.distance > t.value), clutch, titleGame: isTitleGame(game), playoff: game.playoff } as const;
+          const score = highlightScore(info);
+          if (!score) return;
+          const q = moment.q >= 5 ? 'OT' : `${Q[moment.q]} ${moment.clock}`;
+          reelRef.current.push({
+            id: `${career.year}-${game.week}-${kickNo.current}`,
+            year: career.year,
+            stage: career.level,
+            title: `${moment.distance}-yard field goal`,
+            context: `${game.label ?? `Week ${game.week}`} ${game.home ? 'vs' : 'at'} ${game.opp.name} · ${q}`,
+            tags: highlightTags(info),
+            made: r.made,
+            score,
+            shot,
+            scene: {
+              team: { ...team },
+              opp: { ...game.opp },
+              home: game.home,
+              venue: { time: game.time ?? 'night', dome: !!game.dome, snowField: game.weather === 'snow' },
+              board: [
+                game.home ? `${game.opp.short} ${moment.them}   ${team.short} ${moment.us}` : `${team.short} ${moment.us}   ${game.opp.short} ${moment.them}`,
+                moment.q >= 5 ? 'OVERTIME' : `${['', '1ST', '2ND', '3RD', '4TH'][moment.q]} ${moment.clock}`,
+              ],
+              endzone: (game.home ? team : game.opp).name.split(' ').slice(-1)[0].toUpperCase(),
+              cardTitle: moment.title,
+              cardTag: moment.tag ?? undefined,
+              clutch,
+              recordLong: targets,
+              bug: { us: moment.us, them: moment.them, q: moment.q, clock: moment.clock },
+              weatherLabel: `${CONFIG.weather[game.weather].label} · ${game.tempF}°`,
+            },
+          });
         }}
         onAgain={() => {
           kickNo.current += 1;
@@ -394,8 +438,9 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
   const advancing = nextGame?.playoff ? nextGame.label ?? null : null;
   const advanceWord = g.playoff ? 'Advancing' : 'Playoff bound';
   const [showTitle, setShowTitle] = useState(!!newTitle);
-  const titleCase = (w: string) => w.split(' ').map((x) => (x.length <= 3 ? x : x[0] + x.slice(1).toLowerCase())).join(' ');
-  const pretty = (n: string) => n.replace(/^MILESTONE: /, '').replace(/^NEW (.+?) RECORD:/, (_m, w: string) => `New ${titleCase(w)} record:`);
+  const oldIds = new Set((career.highlights ?? []).map((h) => h.id));
+  const savedHl = (after0.highlights ?? []).filter((h) => !oldIds.has(h.id));
+  const pretty = (n: string) => `${tidy(n)}.`;
   const book = [
     ...(newTitle ? [{ text: `${career.team!.name}: ${newTitle}`, kind: 'title' as const }] : []),
     ...summary.notes.filter((n) => n.startsWith('Game-winning')).map((n) => ({ text: n, kind: 'clutch' as const })),
@@ -432,6 +477,12 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
         )}
         {advancing && <AdvanceBanner label={advancing} word={advanceWord} />}
         {!showTitle && <RecordBookCard items={book} heading={newTitle ? 'Championship day' : 'Record book'} />}
+        {savedHl.length > 0 && (
+          <p className="hl-saved">
+            <span aria-hidden="true">▶ </span>
+            {savedHl.length === 1 ? `${savedHl[0].title} saved to your highlight reel` : `${savedHl.length} kicks saved to your highlight reel`} · watch it in the Trophy room
+          </p>
+        )}
         <div className="post-grid">
           <section className="card">
             <h2>Your kicks</h2>

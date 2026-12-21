@@ -15,6 +15,8 @@ import { Depth } from './Depth';
 import { Stats, Summary } from './Stats';
 import { Schedule } from './Schedule';
 import { LeagueView } from './League';
+import { Trophies } from './Trophies';
+import { HighlightPlayer } from './HighlightPlayer';
 
 /** Light team colours get darkened behind the white header text. */
 const teamShade = (hex: string) => (inkOn(hex) === '#ffffff' ? hex : `color-mix(in srgb, ${hex} 50%, #000)`);
@@ -57,6 +59,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
     const g = currentGame(c);
     if (g) return <GameDay career={c} game={g} onFinish={update} />;
   }
+  if (overlay?.kind === 'highlight') return <HighlightPlayer c={c} h={overlay.h} onBack={() => setOverlay(null)} />;
   if (overlay?.kind === 'series') {
     return <KickSeries title={overlay.title} intro={overlay.intro} kicks={overlay.kicks} career={c} rival={overlay.rival} verdict={overlay.verdict} onDone={overlay.done} onBack={() => setOverlay(null)} />;
   }
@@ -75,6 +78,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
     ['depth', 'Depth chart'],
     ...(c.stage === 'nfl' ? [['business', `Business${deals ? ` · ${deals}` : ''}`] as [Tab, string]] : []),
     ['stats', 'Career stats'],
+    ['trophies', `Trophy room${c.titles.length ? ` · ${c.titles.length}` : ''}`],
   ];
   const go = (k: Tab) => {
     setTab(k);
@@ -130,6 +134,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
         {tab === 'depth' && <Depth c={c} />}
         {tab === 'business' && <Business c={c} setC={setC} />}
         {tab === 'stats' && <Stats c={c} />}
+        {tab === 'trophies' && <Trophies c={c} onWatch={(h) => setOverlay({ kind: 'highlight', h })} />}
         {s && tab === 'home' && null}
         </div>
       </section>

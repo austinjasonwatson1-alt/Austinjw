@@ -125,6 +125,26 @@ export const CONFIG = {
     opponent: { jersey: '#5c1222', trim: '#f2f2f2', pants: '#d8d8d8', socks: '#5c1222', helmet: '#5c1222' },
   },
 
+  // Challenge modes on the start screen.
+  challenges: {
+    level: 'nfl' as const,
+    daily: {
+      kicks: 10,
+      distanceYd: [28, 62] as [number, number], // first kick to last, with a little jitter
+      maxWindMph: 18,
+      makeBonus: 10, // per make, on top of the distance in yards
+      pureBonus: 5, // pure contact (inside the sweet spot)
+      streakBonus: 5, // each make in a row after the first
+    },
+    ladder: { startYd: 40, stepYd: 3, maxWindMph: 14, pressurePerRung: 0.05 },
+    h2h: {
+      rounds: 5,
+      distanceYd: [32, 54] as [number, number],
+      maxWindMph: 14,
+      suddenDeathStepYd: 3, // sudden death moves back each round
+    },
+  },
+
   kickerAnim: {
     // Seconds from locking the accuracy meter. The ball leaves the foot at contactS.
     stepsEndS: 0.52, // approach steps finish, plant foot down

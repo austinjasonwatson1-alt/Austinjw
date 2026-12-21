@@ -1,11 +1,12 @@
 // Shared pieces of the career screens: tab and overlay types, small cards, practice-kick setups.
-import { type Career } from '../../career/types';
+import { type Career, type Highlight } from '../../career/types';
 import { type Hash, type KickSetup } from '../../kick/physics';
 import { type SeriesKick } from './KickSeries';
 
-export type Tab = 'home' | 'schedule' | 'league' | 'skills' | 'practice' | 'depth' | 'business' | 'stats';
+export type Tab = 'home' | 'schedule' | 'league' | 'skills' | 'practice' | 'depth' | 'business' | 'stats' | 'trophies';
 export type Overlay =
   | { kind: 'game' }
+  | { kind: 'highlight'; h: Highlight }
   | { kind: 'series'; title: string; intro: string; kicks: SeriesKick[]; rival?: { name: string; results: boolean[] }; verdict?: (m: boolean[]) => string; done: (m: boolean[]) => void }
   | null;
 

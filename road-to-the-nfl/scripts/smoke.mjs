@@ -183,7 +183,7 @@ for (const [tag, vp] of [
     await shot(page, `${tag}-home`);
     await scan(page, 'home');
     await overflow(page, 'home');
-    const tabs = tag === 'phone' ? ['Schedule', 'Skills', 'Practice'] : ['Schedule', 'League', 'Skills', 'Practice', 'Depth chart', 'Business', 'Career stats'];
+    const tabs = tag === 'phone' ? ['Schedule', 'Skills', 'Practice'] : ['Schedule', 'League', 'Skills', 'Practice', 'Depth chart', 'Business', 'Career stats', 'Trophy room'];
     for (const t of tabs) {
       const sel = tag === 'phone' ? `.tabbar button:has-text("${t}")` : `.tabs button:has-text("${t}")`;
       await page.click(sel);
@@ -196,8 +196,14 @@ for (const [tag, vp] of [
       await page.waitForSelector('.more-sheet');
       await page.click('.more-sheet button:has-text("League")');
       await overflow(page, 'League');
+      await page.click('.tabbar button:has-text("More")');
+      await page.waitForSelector('.more-sheet');
+      await page.click('.more-sheet button:has-text("Trophy room")');
+      await page.waitForSelector('.trophy-room');
+      await scan(page, 'Trophy room');
+      await overflow(page, 'Trophy room');
     }
-    ok(`${tabs.length + (tag === 'phone' ? 1 : 0)} tabs open cleanly`);
+    ok(`${tabs.length + (tag === 'phone' ? 2 : 0)} tabs open cleanly`);
 
     // A weekly drill: three kicks, each taken once (a reset bug once made you kick every spot twice).
     if (tag === 'desktop') {
@@ -247,6 +253,17 @@ for (const [tag, vp] of [
     await scan(page, 'postgame');
     await page.click('button.primary:has-text("Continue")').catch(() => {});
     await page.waitForSelector('.c-main', { timeout: 5000 }).catch(() => fail('did not return to the career after the game'));
+    // Challenges: the menu, then one daily kick.
+    await page.goto(URL);
+    await page.click('.menu button:has-text("Challenges")');
+    await page.waitForSelector('.ch-grid');
+    await scan(page, 'challenges');
+    await overflow(page, 'challenges');
+    await page.click('.ch-card:has-text("Daily kick") button.primary');
+    await kick(page);
+    await page.click('.ch-quit');
+    await page.waitForSelector('.ch-grid');
+    ok('challenges open and a daily kick plays');
   } catch (e) {
     fail(`${tag}: ${e.message.split('\n')[0]}`);
   }

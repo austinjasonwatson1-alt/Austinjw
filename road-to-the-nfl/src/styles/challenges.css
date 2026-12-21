@@ -1,0 +1,88 @@
+/* Challenge modes: the picker, the three cards, the in-kick bug and the result screens. */
+.challenges .card { margin-bottom: 16px; }
+.ch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.ch-grid .card { margin-bottom: 0; }
+.ch-card { display: flex; flex-direction: column; gap: 8px; }
+.ch-card > .primary { margin-top: auto; }
+.ch-icon { font-size: 30px; line-height: 1; }
+.ch-card h2 { margin-top: 4px; }
+.ch-stats { display: flex; gap: 22px; margin: 4px 0 10px; }
+.ch-stats div { display: flex; flex-direction: column; }
+.ch-stats b { font-family: var(--display); font-size: 28px; font-weight: 500; color: var(--accent); line-height: 1.1; }
+.ch-stats span { color: var(--muted); font-size: 12px; }
+
+.ch-pick { display: flex; flex-wrap: wrap; gap: 8px; }
+.ch-pick button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 170px;
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text);
+  text-align: left;
+}
+.ch-pick button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.ch-pick b { font-weight: 600; }
+.ch-pick span { color: var(--muted); font-size: 12px; }
+.ch-pick .ch-rt { font-family: var(--display); letter-spacing: 0.06em; font-size: 11px; }
+.ch-pick.compact button { min-width: 0; padding: 6px 10px; }
+
+.ch-players { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ch-player { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ch-player label { font-family: var(--display); text-transform: uppercase; letter-spacing: 0.08em; font-size: 13px; color: var(--muted); }
+
+.ch-run { position: relative; height: 100%; }
+.ch-quit { position: fixed; right: 16px; bottom: 16px; z-index: 6; }
+.ch-bug .bug-team { max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ch-result .panel-wrap { position: relative; z-index: 1; }
+.ch-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0 22px; }
+.ch-dot {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  font-family: var(--display);
+  font-size: 17px;
+  animation: slam 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.ch-dot.made { background: color-mix(in srgb, var(--good) 75%, #000); color: #fff; }
+.ch-dot.miss { background: color-mix(in srgb, var(--miss) 70%, #000); color: #fff; }
+.ch-dot { animation-delay: calc(var(--i, 0) * 0.07s); }
+
+.ch-ladder { display: flex; flex-direction: column-reverse; gap: 4px; width: min(280px, 100%); margin: 18px 0 22px; }
+.ch-rung {
+  padding: 6px 12px;
+  border-radius: 4px;
+  font-family: var(--display);
+  letter-spacing: 0.06em;
+  border-left: 6px solid var(--good);
+  background: rgba(41, 209, 107, 0.12);
+}
+.ch-rung.miss { border-left-color: var(--miss); background: rgba(255, 75, 62, 0.14); }
+.ch-rung::after { content: ' yd'; color: var(--muted); font-size: 12px; }
+
+.ch-board { border-collapse: collapse; margin: 16px 0 22px; font-family: var(--display); letter-spacing: 0.04em; }
+.ch-board th, .ch-board td { padding: 6px 10px; text-align: center; border-bottom: 1px solid var(--line); }
+.ch-board th[scope='row'] { text-align: left; font-family: var(--body); letter-spacing: 0; font-weight: 600; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-board thead th { color: var(--muted); font-size: 12px; font-weight: 500; }
+.ch-board td.made { color: var(--good); }
+.ch-board td.miss { color: var(--miss); }
+.ch-board td.todo { color: var(--muted); }
+.ch-board td.tot { font-size: 20px; color: var(--accent); }
+
+@media (max-width: 640px) {
+  .ch-players { grid-template-columns: 1fr; }
+  .ch-pick button { min-width: 0; flex: 1 1 140px; }
+  .ch-board th, .ch-board td { padding: 5px 6px; }
+  .ch-quit { bottom: auto; top: 110px; }
+}

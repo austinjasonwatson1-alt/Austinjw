@@ -7,10 +7,18 @@ import { preload3D, scene3DNow } from './scene3dLoader';
 import { voice } from '../audio/voice';
 import { sound } from '../audio/sound';
 import type { Kit } from './figures';
-import { describeWind, goalPlaneY, kickoffGoalLineYd, powerSpeedFrac, rate, resolveKick, resolveKickoff, type KickoffType, type Trajectory, type KickResult, type KickSetup, type KickerRatings, type Vec3 } from './physics';
+import { describeWind, goalPlaneY, kickoffGoalLineYd, powerSpeedFrac, rate, resolveKick, resolveKickoff, type KickInputs, type KickoffType, type Trajectory, type KickResult, type KickSetup, type KickerRatings, type Vec3 } from './physics';
 import { buildCamera, buildReplayCamera, buildSkyCamera, drawMeters, drawOverlay, drawScene, FIREWORK_TIMES, sceneFigures, type Phase, type SceneView, type Venue } from './render';
 import { afterKick, inFlight, preKick, type BoothContext, type Caption } from './booth';
 import { applyDifficulty, readSettings, writeSettings } from '../career/story';
+
+/** Everything needed to play a kick again exactly as it happened. */
+export interface KickShot {
+  setup: KickSetup; // with the rush of the moment folded in
+  inputs: KickInputs;
+  kicker: KickerRatings; // after difficulty
+  seed: number;
+}
 
 export interface SessionLine {
   label: string;
@@ -65,8 +73,12 @@ interface Props {
   icingImmune?: boolean;
   /** Kickoff mode: aim at a spot on the field, not the posts. */
   kickoff?: { type: KickoffType };
+  /** Game mode replays big kicks from the end zone on its own; challenges turn that off. */
+  autoReplay?: boolean;
+  /** Highlight replay: these exact inputs kick themselves (setup.rush and kicker as stored, no meters). */
+  highlight?: KickInputs;
   seed: number;
-  onResult: (r: KickResult) => void;
+  onResult: (r: KickResult, shot: KickShot) => void;
   onAgain: () => void;
   onNewSpot?: () => void;
   onExit?: () => void;
@@ -209,7 +221,9 @@ export function KickScene(props: Props) {
   const { setup, kickerName, accent, session, seed, onResult, onAgain, mode = 'practice' } = props;
   const settings = useMemo(() => readSettings(), []);
   // Difficulty shifts the ratings the kick uses.
-  const kicker = useMemo(() => applyDifficulty(props.kicker, settings.difficulty), [props.kicker, settings.difficulty]);
+  // A highlight already carries the ratings it was kicked with.
+  const hl = props.highlight ?? null;
+  const kicker = useMemo(() => (hl ? props.kicker : applyDifficulty(props.kicker, settings.difficulty)), [props.kicker, settings.difficulty]);
   // 3D when the browser can do it and the player hasn't chosen Classic.
   const want3d = settings.graphics !== 'classic';
   const [scene3d, setScene3d] = useState<Scene3D | null>(() => (want3d ? (scene3DNow() ?? null) : null));
@@ -239,7 +253,7 @@ export function KickScene(props: Props) {
   const eff = Math.min(1, (props.pressure ?? 0) * cf);
   const speedMult = (1 + eff * CONFIG.pressure.speedGain + (props.iced && !props.icingImmune ? CONFIG.icing.speedGain * cf : 0)) * CONFIG.difficulty[settings.difficulty].meterSpeed;
   const [traj, setTraj] = useState<Trajectory>('normal');
-  const [tutorial, setTutorial] = useState(!settings.tutorialDone);
+  const [tutorial, setTutorial] = useState(!settings.tutorialDone && !props.highlight);
   // Phones and tablets get tap wording from the first frame, not after the first tap.
   const [touch, setTouch] = useState(() => {
     try {
@@ -309,8 +323,9 @@ export function KickScene(props: Props) {
     if (force?.clutch) clutch = force.clutch;
   }
   const boardLines: [string, string] = props.board ?? (session ? ['FREE PRACTICE', `FG ${session.made}/${session.att} · LONG ${session.long || '-'}`] : ['ROAD TO THE NFL', `${setup.distanceYd}-YARD TRY`]);
-  const cb = useRef({ onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx, ko, aimPlane });
-  cb.current = { onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx, ko, aimPlane };
+  const cb = useRef({ onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx, ko, aimPlane, hl, autoReplay: props.autoReplay ?? true });
+  cb.current = { onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx, ko, aimPlane, hl, autoReplay: props.autoReplay ?? true };
+  const shotRef = useRef<KickShot | null>(null);
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
 
@@ -328,8 +343,20 @@ export function KickScene(props: Props) {
     // Rare bad snaps, more often on a wet field.
     const S = CONFIG.story.snap;
     const wet = setup.weather === 'rain' || setup.weather === 'snow';
-    rt.current.badSnap = !cb.current.ko && new Rng(seed * 31 + 7).next() < (wet ? S.badWeather : S.chance);
+    rt.current.badSnap = !cb.current.ko && !cb.current.hl && new Rng(seed * 31 + 7).next() < (wet ? S.badWeather : S.chance);
     rt.current.aimX = cb.current.aimPlane.start;
+    const h = cb.current.hl;
+    if (h) {
+      // The highlight kicks itself: line up, then go.
+      rt.current.aimX = h.aimXFt;
+      rt.current.trajectory = h.trajectory ?? 'normal';
+      setTraj(rt.current.trajectory);
+      rt.current.powerLocked = h.power;
+      rt.current.accuracyLocked = h.accuracy;
+      setCaption(preKick(cb.current.boothCtx, seed));
+      const id = window.setTimeout(() => launch(now(), 0, 1, null, h), 1800);
+      return () => window.clearTimeout(id);
+    }
     const k0 = cb.current.ko;
     setCaption(
       k0
@@ -393,6 +420,8 @@ export function KickScene(props: Props) {
     sound.start();
     const s = rt.current;
     const t = now();
+    // A highlight plays itself: only skipping ahead and the end screen take input.
+    if (cb.current.hl && s.phase !== 'flight' && s.phase !== 'result') return;
     switch (s.phase) {
       case 'aim':
         if (t < s.icedUntil) break;
@@ -450,14 +479,16 @@ export function KickScene(props: Props) {
   }, [seed]);
 
   /** Resolve the kick and start the approach. A bad snap shifts the strike. */
-  function launch(t: number, shift: number, powerScale: number, snap: 'saved' | 'botched' | null) {
+  function launch(t: number, shift: number, powerScale: number, snap: 'saved' | 'botched' | null, fixed?: KickInputs) {
     const s = rt.current;
     if (snap) setSnapUi(snap);
     const dirShift = shift ? (Math.random() < 0.5 ? -1 : 1) * shift : 0;
     const { setup: su, kicker: k } = cb.current;
-    const inputs = { aimXFt: s.aimX, power: (s.powerLocked ?? 0) * powerScale, accuracy: Math.max(-1, Math.min(1, (s.accuracyLocked ?? 0) + dirShift)), trajectory: s.trajectory };
+    const inputs: KickInputs = fixed ?? { aimXFt: s.aimX, power: (s.powerLocked ?? 0) * powerScale, accuracy: Math.max(-1, Math.min(1, (s.accuracyLocked ?? 0) + dirShift)), trajectory: s.trajectory };
     const kickRng = new Rng(seed * 7919 + 17);
-    const r = cb.current.ko ? resolveKickoff(su, inputs, k, kickRng, cb.current.ko.type) : resolveKick({ ...su, rush: cb.current.eff }, inputs, k, kickRng);
+    const kickSetup = fixed ? su : { ...su, rush: cb.current.eff };
+    const r = cb.current.ko ? resolveKickoff(su, inputs, k, kickRng, cb.current.ko.type) : resolveKick(kickSetup, inputs, k, kickRng);
+    shotRef.current = { setup: kickSetup, inputs, kicker: k, seed };
     s.result = r;
     s.lockAt = t;
     s.snapAt = null;
@@ -639,7 +670,7 @@ export function KickScene(props: Props) {
         if (s.decidedAt === null && i >= r.decideIndex) {
           s.decidedAt = t;
           react(r, cb.current.home, cb.current.setup.level, cb.current.mode === 'game');
-          cb.current.onResult(r);
+          cb.current.onResult(r, shotRef.current!);
           const rec = r.made && cb.current.isRecord(r);
           if (r.made && (cb.current.clutch || rec)) {
             s.celebrateAt = t;
@@ -669,7 +700,7 @@ export function KickScene(props: Props) {
           setPhase('result');
           sound.crowd(CONFIG.audio.crowdIdle + cb.current.eff * 0.2, 3);
           const big = !!cb.current.clutch || r.slowMo || cb.current.isRecord(r) || (r.made && cb.current.setup.distanceYd >= 50) || r.outcome === 'BLOCKED';
-          if (big && !s.replayDone && r.crossXFt !== null && cb.current.mode === 'game') {
+          if (big && !s.replayDone && r.crossXFt !== null && cb.current.mode === 'game' && cb.current.autoReplay) {
             s.replayAt = t + 0.6;
             setReplaying(true);
           }
@@ -821,7 +852,7 @@ export function KickScene(props: Props) {
     { key: 'flight', label: 'Flight' },
   ];
   const stepIdx = ui.phase === 'result' ? 3 : steps.findIndex((s) => s.key === ui.phase);
-  const hint = icing || (tutorial && !ko)
+  const hint = icing || hl || (tutorial && !ko)
     ? ''
     : ui.phase === 'aim'
       ? touch
@@ -980,7 +1011,7 @@ export function KickScene(props: Props) {
         </div>
       )}
 
-      {(ui.phase === 'aim' || ui.phase === 'power' || ui.phase === 'accuracy') && ko?.type !== 'onside' && (
+      {(ui.phase === 'aim' || ui.phase === 'power' || ui.phase === 'accuracy') && ko?.type !== 'onside' && !hl && (
         <div className={`traj ${ui.phase !== 'aim' ? 'locked' : ''}`}>
           {(['low', 'normal', 'high'] as Trajectory[]).map((t) => (
             <button key={t} className={traj === t ? 'on' : ''} aria-pressed={traj === t} onClick={() => setTrajectory(t)} title={t === 'high' ? 'Clears the rush, hangs in the wind, a little shorter' : t === 'low' ? 'Cuts through the wind, easier to block' : 'Full distance'}>
@@ -1013,7 +1044,7 @@ export function KickScene(props: Props) {
         </div>
       )}
 
-      {touch && ui.phase === 'aim' && (
+      {touch && ui.phase === 'aim' && !hl && (
         <button className="set-aim" onClick={() => advance()}>
           Set aim
         </button>

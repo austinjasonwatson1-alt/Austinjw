@@ -1,5 +1,5 @@
 import type { LevelKey, Weather } from '../config';
-import type { KickerRatings } from '../kick/physics';
+import type { KickInputs, KickerRatings, KickSetup } from '../kick/physics';
 import type { RecordBook } from './records';
 import type { Standings } from './standings';
 import type { League } from './league';
@@ -180,6 +180,46 @@ export interface Career {
   counters?: Counters;
   slump?: Slump | null;
   nemesis?: Nemesis | null;
+  timeline?: TimelineEvent[];
+  highlights?: Highlight[];
+}
+
+export type TimelineKind = 'start' | 'debut' | 'firstFg' | 'clutch' | 'record' | 'milestone' | 'title' | 'honor' | 'move' | 'draft' | 'contract' | 'cut' | 'retire';
+
+/** One moment on the career timeline. */
+export interface TimelineEvent {
+  year: number;
+  age: number;
+  stage: Stage;
+  kind: TimelineKind;
+  text: string;
+}
+
+/** A saved kick that can be played again exactly as it happened. */
+export interface Highlight {
+  id: string;
+  year: number;
+  stage: 'hs' | 'college' | 'nfl';
+  title: string; // "63-yard field goal"
+  context: string; // "State Championship vs Eastgate · 2nd 3:48"
+  tags: string[]; // Record, Game-winner, Title game, 55+…
+  made: boolean;
+  score: number; // how big a moment: decides what is kept
+  shot: { setup: KickSetup; inputs: KickInputs; kicker: KickerRatings; seed: number };
+  scene: {
+    team: Team;
+    opp: Team;
+    home: boolean;
+    venue: { time: 'day' | 'night'; dome: boolean; snowField: boolean };
+    board: [string, string];
+    endzone: string;
+    cardTitle: string;
+    cardTag?: string;
+    clutch: 'winner' | 'tie' | 'lead' | null;
+    recordLong: { value: number; scope: string }[] | null;
+    bug: { us: number; them: number; q: number; clock: string };
+    weatherLabel: string;
+  };
 }
 
 export interface CareerSummary {

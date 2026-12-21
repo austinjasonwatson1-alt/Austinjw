@@ -2,7 +2,7 @@
 
 A field goal kicker career game. The full spec is in [BRIEF.md](BRIEF.md).
 
-**Status: career mode and free practice.** Create a kicker, then play high school (2 seasons), college (up to 4),
+**Status: career mode, challenges and free practice.** Create a kicker, then play high school (2 seasons), college (up to 4),
 the draft and an NFL career until you retire or no team will sign you.
 
 ```bash
@@ -22,6 +22,21 @@ The kick scene is real 3D (three.js): a lit stadium bowl with a crowd, a painted
 skycam sweep into each game kick, and replays from the end zone, the sideline or a skycam. Everything is built in code,
 with no model or image files. **Classic 2D** is still there (start screen → Graphics), and the game falls back to it on
 its own when a browser can't do WebGL.
+
+## Challenges
+
+**Challenges** on the start screen are short contests. Kick as the practice kicker or as any of your saved careers'
+kickers (with that kicker's current ratings).
+
+- **Daily kick:** the same ten kicks for everyone each day, from about 28 out to 62. You score the yards of each make
+  plus bonuses for the make, pure contact and makes in a row. Your best round of the day is kept, along with a
+  streak of days played. **Copy result** gives a spoiler-free line of 🟩 and 🟥 to share.
+- **Distance ladder:** start at 40 yards and move back 3 after every make. One miss ends the run. Your best is kept.
+- **Head-to-head:** two players on one device take turns from the same spots, five kicks each, then sudden death from
+  further back. Each player can pick their own kicker. Wins are counted per name.
+
+Best scores live in this browser (`rtn.challenges` in local storage). The numbers are in `challenges` in
+`src/config.ts`.
 
 ## Install as an app
 
@@ -72,6 +87,12 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
   names). A record-breaking make gets a full-screen "NEW SCHOOL RECORD!" call that lists every book it breaks and the
   old mark, a fanfare and a chime per record. Beating your own record counts too. The postgame record book card lists
   each record, milestone and game-winner. College kicks count toward all three college books at once.
+- **Trophy room:** a tab with your trophy case (a trophy for every title), honors counted across the career, every
+  record you set, a **highlight reel** and the **career timeline**. Game-winners, ties, record makes, title-game makes
+  and anything from 50+ are saved to the reel (the best 16 are kept) and play back exactly as they happened, flight,
+  call and replay included. The timeline lists the start, first field goal at each level, winning the job, game-winners,
+  records, titles, honors, transfers, the draft, cuts and retirement. It is filterable and also shows on the retirement
+  screen. Older saves get a timeline rebuilt from their season lines.
 - **Championships:** win a title game and a trophy takeover fills the screen (a cup for state, a crystal ball for the
   national title, the silver trophy for the Super Bowl) with confetti, fireworks and a fanfare. Playoff wins get an
   "Advancing" banner and the season review shows titles and honors as gold badges.

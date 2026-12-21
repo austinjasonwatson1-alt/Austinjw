@@ -6,9 +6,10 @@ import { deleteCareer, exportCode, importCode, loadCareer, saveCareer, SLOTS } f
 import { readLegacy, readSettings, writeSettings, type Difficulty } from './career/story';
 import type { Career } from './career/types';
 import { Practice } from './screens/Practice';
+import { Challenges } from './screens/Challenges';
 import { CareerApp } from './screens/career/CareerApp';
 
-type Screen = { name: 'start' } | { name: 'practice' } | { name: 'create'; slot: number } | { name: 'career'; career: Career };
+type Screen = { name: 'start' } | { name: 'practice' } | { name: 'challenges' } | { name: 'create'; slot: number } | { name: 'career'; career: Career };
 
 const STAGE = { hs: 'High school', college: 'College', draft: 'Draft', nfl: 'NFL', retired: 'Retired' };
 
@@ -17,6 +18,7 @@ export function App() {
   const [, refresh] = useState(0);
 
   if (screen.name === 'practice') return <Practice onExit={() => setScreen({ name: 'start' })} />;
+  if (screen.name === 'challenges') return <Challenges onExit={() => setScreen({ name: 'start' })} />;
   if (screen.name === 'create') return <CreateKicker slot={screen.slot} onBack={() => setScreen({ name: 'start' })} onCreate={(c) => setScreen({ name: 'career', career: c })} />;
   if (screen.name === 'career') return <CareerApp initial={screen.career} onMenu={() => setScreen({ name: 'start' })} />;
 
@@ -64,6 +66,10 @@ export function App() {
         <div className="menu">
           <button className="ghost" onClick={() => setScreen({ name: 'practice' })}>
             Free Practice
+          </button>
+          <button className="ghost" onClick={() => setScreen({ name: 'challenges' })}>
+            Challenges
+            <small>Daily kick · Distance ladder · Head-to-head</small>
           </button>
         </div>
         <Settings />
