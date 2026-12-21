@@ -449,6 +449,7 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
   ];
   const otherNotes = summary.notes.filter((n) => !n.startsWith('NEW ') && !n.startsWith('MILESTONE') && !n.startsWith('Game-winning'));
   const colors = [career.team!.primary, career.team!.secondary, '#f2c94c', '#ffffff'];
+  const bonusWhy = [newTitle && 'the title', book.some((b) => b.kind === 'record') && 'records', book.some((b) => b.kind === 'milestone') && 'milestones', after0.season === null || after0.pending?.kind === 'review' ? 'season awards' : null].filter(Boolean).join(', ');
   const myFg = `${fgs.filter((k) => k.made).length}/${fgs.length} field goals, ${xps.filter((k) => k.made).length}/${xps.length} extra points`;
   return (
     <div className="screen panel-screen" style={{ '--accent': accent } as CSSProperties}>
@@ -530,6 +531,11 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
             <div className="big-num"><CountUp value={summary.pointsEarned} decimals={1} prefix="+" ms={900} /></div>
             <p className="note">skill points · {Math.floor(after.points)} to spend</p>
             <PointBar points={after.points} from={after.points - summary.pointsEarned} />
+            {summary.pointsEarned - summary.kickPoints >= 0.05 && (
+              <p className="note">
+                {summary.kickPoints.toFixed(1)} from your kicks + {(summary.pointsEarned - summary.kickPoints).toFixed(1)} in bonuses{bonusWhy ? ` (${bonusWhy})` : ''}
+              </p>
+            )}
             <h2>Coach trust</h2>
             <TrustMeter value={summary.trustAfter} before={summary.trustBefore} />
             {otherNotes.length > 0 && (

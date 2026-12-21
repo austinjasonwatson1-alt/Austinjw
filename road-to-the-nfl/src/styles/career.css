@@ -716,6 +716,16 @@ button:focus-visible {
   height: 14px;
   background: rgba(255, 255, 255, 0.35);
 }
+.skill-cap {
+  /* What age has taken: hatched from the ceiling to 99 */
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  border-left: 2px solid var(--warn, #f2a33a);
+  border-radius: 0 4px 4px 0;
+  background: repeating-linear-gradient(135deg, rgba(242, 163, 58, 0.35) 0 3px, transparent 3px 6px);
+}
 .skill-foot {
   display: grid;
   grid-template-columns: 1fr auto auto;

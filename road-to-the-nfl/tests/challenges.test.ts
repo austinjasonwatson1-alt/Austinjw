@@ -82,3 +82,14 @@ describe('head-to-head', () => {
     expect(h2hWinner(s)).toBe(1);
   });
 });
+
+describe('daily streak bonus', () => {
+  it('grows with each make in a row, so a clean round stands out', () => {
+    const D = CONFIG.challenges.daily;
+    const k = (made: boolean) => ({ d: 40, made, pure: false });
+    const clean = dailyScore(Array.from({ length: 10 }, () => k(true)));
+    const broken = dailyScore([...Array.from({ length: 5 }, () => k(true)), k(false), ...Array.from({ length: 4 }, () => k(true))]);
+    expect(clean - broken).toBeGreaterThan(40 + D.makeBonus);
+    expect(dailyScore([k(true), k(true), k(true)])).toBe(3 * (40 + D.makeBonus) + D.streakBonus * (1 + 2));
+  });
+});

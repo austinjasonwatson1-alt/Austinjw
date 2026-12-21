@@ -20,7 +20,12 @@ npm run sim:careers            # plays 8 simulated careers and prints how they w
 
 The kick scene is real 3D (three.js): a lit stadium bowl with a crowd, a painted field, 3D players and shadows, a
 skycam sweep into each game kick, and replays from the end zone, the sideline or a skycam. Everything is built in code,
-with no model or image files. **Classic 2D** is still there (start screen → Graphics), and the game falls back to it on
+with no model or image files.
+
+Venues grow with the career. High school is a small-town field: aluminum bleachers on the sidelines, a press box, a
+track, a chain-link fence and a tree line past the end zone. College is a big bowl with a ribbon board in team colors.
+The NFL adds an upper deck over a lit suite level, and some games are in domes. Rain and snow fall on screen in 3D
+too, and fog closes in on the far stands in bad weather. **Classic 2D** is still there (start screen → Graphics), and the game falls back to it on
 its own when a browser can't do WebGL.
 
 ## Challenges
@@ -28,8 +33,9 @@ its own when a browser can't do WebGL.
 **Challenges** on the start screen are short contests. Kick as the practice kicker or as any of your saved careers'
 kickers (with that kicker's current ratings).
 
-- **Daily kick:** the same ten kicks for everyone each day, from about 28 out to 62. You score the yards of each make
-  plus bonuses for the make, pure contact and makes in a row. Your best round of the day is kept, along with a
+- **Daily kick:** the same ten kicks for everyone each day, from about 28 out to 64. You score the yards of each make
+  plus bonuses for the make and for pure contact, plus a streak bonus that grows with each make in a row (so a clean
+  round stands out). Your best round of the day is kept, along with a
   streak of days played. **Copy result** gives a spoiler-free line of 🟩 and 🟥 to share.
 - **Distance ladder:** start at 40 yards and move back 3 after every make. One miss ends the run. Your best is kept.
 - **Head-to-head:** two players on one device take turns from the same spots, five kicks each, then sudden death from
@@ -76,13 +82,21 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
   misses lower it) sets how far he'll send you out from. Late, close kicks bring pressure (faster, shakier meters and a
   heartbeat), and the other team may call timeout to ice you. Composure softens both.
 - **Skills:** made kicks, perfect games, game-winners, career longs, awards and offseason camps earn skill points.
-  Costs are 1/2/3/5 per level (below 60 / 60-79 / 80-89 / 90+). A weekly drill trains one skill.
+  Costs are 1/2/3/5 per level (below 60 / 60-79 / 80-89 / 90+). A weekly drill trains one skill. The postgame
+  **Earned** line splits the points into what your kicks earned and the bonuses (title, records, milestones, awards).
+- **Aging:** from your early thirties age sets a ceiling on each skill that points can't buy past: Power first (from
+  31), then Accuracy, Consistency and Wind control (from 34). Composure never fades. The Skills tab hatches the part
+  of each bar that age has taken. Free-agent teams and injury tryouts discount older kickers, re-sign offers get
+  shorter, and a veteran who sits out a whole season retires. Most long careers now end around 40-43.
+- **Hall of Fame:** judged on honors (First-team All-Pro counts most, then Second-team, then Pro Bowls), NFL accuracy
+  and scoring, rings and a 60-yarder. A long career alone isn't enough.
 - **Career:** camp battles at every new team (lose and you're the backup, or cut in the NFL), recruiting stars and
   offers, the draft or undrafted free agency, contracts, hot seats, cuts and tryouts, aging from your mid-thirties,
   honors, titles and a Hall of Fame verdict.
 - **Big moments:** game-winning, game-tying and go-ahead kicks get a celebration: the team mobs you, confetti,
   fireworks, brass from the sound system and your name on the video board. Home makes in high school and college get
-  a hit from the band.
+  a hit from the band, and a big one gets the whole fight song (an original tune). Lining up a big kick, a home
+  crowd stomps, claps and chants "Let's go!", with the drumline in high school and college; a road crowd boos.
 - **Records:** school, program, conference, college football (FBS) and NFL record books (real FBS and NFL marks, no
   names). A record-breaking make gets a full-screen "NEW SCHOOL RECORD!" call that lists every book it breaks and the
   old mark, a fanfare and a chime per record. Beating your own record counts too. The postgame record book card lists
@@ -153,6 +167,24 @@ slow motion (`slowMo`), sound levels (`audio`) and team kits. The practice kicke
   for long, pressure, clutch, hurry-up or "can you make it?" kicks.
 - **Polish:** screens fade in, and skill points count up after each game.
 - **Saving:** three slots in browser storage, saved after every game and decision. Older saves pick up new features.
+
+## Balance check
+
+`npm run balance` plays 12 whole careers with the game sim (auto kicks, all points spent) and prints peak ratings,
+retirement age, NFL accuracy, titles, honors, records and Hall of Fame verdicts. Pass your own seeds, count and play
+quality with `npx vite-node scripts/balanceprobe.ts -- <firstSeed> <count> <quality>`.
+`npm run balance:daily` prints the spread of daily-kick scores over a year for kickers rated 55 to 95.
+
+Since these careers max every skill, they show the ceiling. The latest check, 48 careers:
+
+| | Before | Now |
+| --- | --- | --- |
+| Retirement age (median) | 45, always (forced) | 42 (37-45) |
+| State / national titles per career | 0.1 / 0.0* | 0.2 / 0.4 |
+| All-American per career | 0.5 | 0.8 |
+| Hall of Fame | 100% first ballot | 23% first ballot, 60% Hall of Famer, 17% finalist |
+
+\* The earlier check took the first college offer; the probe now picks the biggest program, as most players would.
 
 ## Smoke test
 

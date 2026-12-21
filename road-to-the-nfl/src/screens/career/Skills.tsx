@@ -3,7 +3,7 @@ import { CountUp } from '../../ui/CountUp';
 import { useState } from 'react';
 import { spendPoint } from '../../career/career';
 import { blankCounters, TRAITS } from '../../career/story';
-import { levelCost, nextLevelEffect, SKILLS } from '../../career/progression';
+import { levelCost, nextLevelEffect, skillCap, SKILLS } from '../../career/progression';
 import { type Career, type SkillKey } from '../../career/types';
 
 export function Skills({ c, setC }: { c: Career; setC: (c: Career) => void }) {
@@ -24,7 +24,7 @@ export function Skills({ c, setC }: { c: Career; setC: (c: Career) => void }) {
         </div>
         <p className="note">
           Costs: 1 point per level below 60, 2 from 60 to 79, 3 from 80 to 89, 5 from 90 up. Points come slower once you are among the best. Undo works until you leave this tab.{' '}
-          {c.age >= 33 ? 'From your mid-thirties Power slips each year, so points go toward holding it up.' : ''}
+          {c.age >= 31 ? 'Age sets a ceiling now: Power tops out a little lower each year, then Accuracy, Consistency and Wind control. Composure never fades.' : ''}
         </p>
         <button className="ghost small undo" disabled={!undo.length} onClick={() => { setC(undo[undo.length - 1]); setUndo(undo.slice(0, -1)); }}>
           Undo{undo.length ? ` (${undo.length})` : ''}
@@ -33,7 +33,9 @@ export function Skills({ c, setC }: { c: Career; setC: (c: Career) => void }) {
       {SKILLS.map(({ key, label, blurb }) => {
         const v = c.skills[key];
         const cost = levelCost(v);
-        const can = c.points >= cost && v < 99;
+        const cap = skillCap(key, c.age);
+        const can = c.points >= cost && v < cap;
+        const atCap = v >= cap && cap < 99;
         return (
           <div key={key} className="skill">
             <div className="skill-top">
@@ -42,15 +44,16 @@ export function Skills({ c, setC }: { c: Career; setC: (c: Career) => void }) {
             </div>
             <div className="skill-bar" role="meter" aria-label={label} aria-valuenow={v} aria-valuemin={1} aria-valuemax={99}>
               <div className="skill-fill" style={{ width: `${v}%` }} />
+              {cap < 99 && <div className="skill-cap" style={{ left: `${cap}%` }} title={`Age ceiling ${cap}`} />}
               {[60, 80, 90].map((t) => (
                 <div key={t} className="skill-tick" style={{ left: `${t}%` }} />
               ))}
             </div>
             <div className="skill-foot">
               <span className="note">{blurb}</span>
-              <span className="note">{v < 99 ? `Next: ${nextLevelEffect(key as SkillKey, c.skills)}` : 'Maxed'}</span>
+              <span className="note">{atCap ? `Age ceiling ${cap}` : v < 99 ? `Next: ${nextLevelEffect(key as SkillKey, c.skills)}` : 'Maxed'}</span>
               <button className={can ? 'primary small' : 'ghost small'} disabled={!can} aria-label={`Raise ${label} for ${cost} point${cost > 1 ? 's' : ''}`} onClick={() => spend(key as SkillKey)}>
-                +1 · {v < 99 ? `${cost} pt${cost > 1 ? 's' : ''}` : '—'}
+                +1 · {v < cap ? `${cost} pt${cost > 1 ? 's' : ''}` : '—'}
               </button>
             </div>
           </div>

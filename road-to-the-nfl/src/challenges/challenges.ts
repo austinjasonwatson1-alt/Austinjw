@@ -78,7 +78,7 @@ export interface DailyKick {
   pure: boolean;
 }
 
-/** Points for a round: yards plus a bonus for each make, pure contact, and makes in a row. */
+/** Points for a round: yards plus a bonus for each make, pure contact, and a bonus that grows with each make in a row. */
 export function dailyScore(kicks: DailyKick[]): number {
   const D = X().daily;
   let s = 0;
@@ -88,7 +88,7 @@ export function dailyScore(kicks: DailyKick[]): number {
       run = 0;
       continue;
     }
-    s += k.d + D.makeBonus + (k.pure ? D.pureBonus : 0) + (run > 0 ? D.streakBonus : 0);
+    s += k.d + D.makeBonus + (k.pure ? D.pureBonus : 0) + Math.min(run, D.streakCap) * D.streakBonus;
     run++;
   }
   return s;

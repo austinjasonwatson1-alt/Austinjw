@@ -51,3 +51,57 @@ describe('milestones', () => {
     expect(nextMilestones(kid, 9).every((m) => !/NFL/.test(m.label))).toBe(true);
   });
 });
+
+describe('aging and the Hall of Fame', () => {
+  it('age sets a ceiling: Power first, then the touch skills; composure never fades', async () => {
+    const { skillCap } = await import('../src/career/progression');
+    const A = CONFIG.career.ageCap;
+    expect(skillCap('power', A.powerFrom)).toBe(99);
+    expect(skillCap('power', A.powerFrom + 6)).toBeLessThan(85);
+    expect(skillCap('accuracy', A.powerFrom + 1)).toBe(99);
+    expect(skillCap('accuracy', A.touchFrom + 6)).toBeLessThan(skillCap('accuracy', A.touchFrom + 2));
+    expect(skillCap('composure', 44)).toBe(99);
+  });
+
+  it('points cannot buy past the ceiling, and the offseason trims skills down to it', async () => {
+    const { afterReview, spendPoint } = await import('../src/career/career');
+    const { skillCap } = await import('../src/career/progression');
+    const old = pro({ age: 39, points: 500, skills: evenSkills(70) });
+    let c = old;
+    for (let i = 0; i < 200; i++) c = spendPoint(c, 'power');
+    expect(c.skills.power).toBe(skillCap('power', 39));
+    const aged = afterReview({ ...pro({ age: 40, skills: evenSkills(99) }), pending: { kind: 'review', line: line(), notes: [] } });
+    expect(aged.skills.power).toBeLessThanOrEqual(skillCap('power', 41));
+    expect(aged.skills.accuracy).toBeLessThanOrEqual(skillCap('accuracy', 41));
+    expect(aged.skills.composure).toBe(99);
+  });
+
+  it('the Hall of Fame weighs honors and accuracy, not just a long career', async () => {
+    const { hallOfFameVerdict } = await import('../src/career/career');
+    const long = pro({ history: Array.from({ length: 20 }, () => line({ fgm: 26, fga: 32, points: 110 })), honors: [] });
+    expect(hallOfFameVerdict(long).verdict).toBe('Respected veteran');
+    // In the game an All-Pro year is a Pro Bowl year too.
+    const honors = Array.from({ length: 12 }, (_, i) => `${2030 + i} Pro Bowl`).concat(Array.from({ length: 6 }, (_, i) => `${2030 + i} First-team All-Pro`));
+    const great = pro({ history: Array.from({ length: 14 }, () => line({ fgm: 33, fga: 36, points: 140 })), honors, longest: 62 });
+    expect(hallOfFameVerdict(great).verdict).toMatch(/Hall of Famer/);
+  });
+});
+
+describe('postgame skill points', () => {
+  it('Earned counts every bonus, not just the kicks', async () => {
+    const { currentGame, gameSetup, recordGame } = await import('../src/career/career');
+    const { GameSim } = await import('../src/career/gamesim');
+    let c = { ...newCareer(1, profile, 77), pending: null };
+    for (let i = 0; i < 12; i++) {
+      const g = currentGame(c);
+      if (!g) break;
+      const s = new GameSim(gameSetup(c, g));
+      s.simToEnd();
+      const before = c.points;
+      const out = recordGame(c, s);
+      expect(out.summary.pointsEarned).toBeCloseTo(Math.max(0, out.career.points - before), 5);
+      expect(out.summary.pointsEarned).toBeGreaterThanOrEqual(out.summary.kickPoints - 1e-9);
+      c = { ...out.career, pending: null };
+    }
+  });
+});

@@ -424,7 +424,8 @@ export class Scene3D {
 
   private buildWorld(v: SceneView) {
     const level = v.setup.level;
-    const key = `${level}|${v.endzone}|${v.accent}|${v.venue.time}|${v.venue.dome}|${v.venue.snowField}`;
+    const wx = v.venue.dome ? 'clear' : v.setup.weather ?? 'clear';
+    const key = `${level}|${v.endzone}|${v.accent}|${v.venue.time}|${v.venue.dome}|${v.venue.snowField}|${wx}`;
     if (key === this.worldKey) return;
     this.worldKey = key;
     this.world.traverse((o) => {
@@ -456,7 +457,10 @@ export class Scene3D {
     // Sky and light
     if (this.scene.background instanceof THREE.Texture) this.scene.background.dispose();
     this.scene.background = skyTexture(dome ? 'dome' : day ? 'day' : 'night');
-    this.scene.fog = dome ? null : new THREE.Fog(day ? 0xb9cfe8 : 0x0a1330, 600, 3200);
+    // Fog thickens in rain and snow so the far stands fade into the weather.
+    const thick = wx === 'snow' ? [140, 900] : wx === 'rain' ? [220, 1300] : [600, 3200];
+    const fogColor = wx === 'snow' ? (day ? 0xd8dee8 : 0x2a3346) : wx === 'rain' ? (day ? 0x8e9aab : 0x101827) : day ? 0xb9cfe8 : 0x0a1330;
+    this.scene.fog = dome ? null : new THREE.Fog(fogColor, thick[0], thick[1]);
     if (day) {
       this.hemi.color.set(0xdfeaff);
       this.hemi.groundColor.set(0x4a6a3a);
@@ -523,10 +527,114 @@ export class Scene3D {
     const xIn = 128;
     const yFar = 78;
     const yNear = -378;
-    slab({ x: -xIn, y: yFar, z: 3 }, { x: xIn, y: yFar, z: 3 }, { x: xIn, y: yFar + D, z: H }, { x: -xIn, y: yFar + D, z: H }, st.crowd);
-    slab({ x: xIn, y: yNear, z: 3 }, { x: -xIn, y: yNear, z: 3 }, { x: -xIn, y: yNear - D, z: H }, { x: xIn, y: yNear - D, z: H }, st.crowd);
-    for (const s of [-1, 1]) {
-      slab({ x: s * xIn, y: s > 0 ? yFar + D : yNear - D, z: 3 }, { x: s * xIn, y: s > 0 ? yNear - D : yFar + D, z: 3 }, { x: s * (xIn + sideD), y: s > 0 ? yNear - D : yFar + D, z: sideH }, { x: s * (xIn + sideD), y: s > 0 ? yFar + D : yNear - D, z: sideH }, st.crowd);
+    let rim = H; // top of the stands, where the light banks sit
+    if (level === 'hs') {
+      // Small-town Friday night: aluminum bleachers on the sidelines only, a press box, a track,
+      // a chain-link fence and trees past the end zone.
+      const alu = mat(day ? '#b9c0cc' : '#4a5160');
+      const track = new THREE.Mesh(new THREE.PlaneGeometry(FIELD_W + 70, FIELD_L + 60), mat(day ? '#9a4a3a' : '#3a1f1c'));
+      track.position.set(0, FIELD_TOP - FIELD_L / 2, -0.04);
+      W.add(track);
+      const bleacher = (side: number, y0: number, y1: number, depth: number, height: number, density: number) => {
+        const x0 = side * 150;
+        const x1 = side * (150 + depth);
+        slab({ x: x0, y: side > 0 ? y1 : y0, z: 2 }, { x: x0, y: side > 0 ? y0 : y1, z: 2 }, { x: x1, y: side > 0 ? y0 : y1, z: height }, { x: x1, y: side > 0 ? y1 : y0, z: height }, density);
+        // Bench rows catch the light
+        for (let i = 1; i <= 6; i++) {
+          const row = new THREE.Mesh(UNIT_BOX, alu);
+          row.scale.set(1.2, y1 - y0, 0.5);
+          row.position.set(x0 + ((x1 - x0) * i) / 7, (y0 + y1) / 2, 2 + ((height - 2) * i) / 7 + 0.3);
+          W.add(row);
+        }
+        const rail = new THREE.Mesh(UNIT_BOX, alu);
+        rail.scale.set(0.5, y1 - y0, 4);
+        rail.position.set(x1, (y0 + y1) / 2, height + 2);
+        W.add(rail);
+      };
+      bleacher(-1, -280, -20, 44, 20, 0.55); // home side
+      bleacher(1, -240, -60, 30, 13, 0.35); // visitors
+      // Press box on top of the home bleachers
+      const press = new THREE.Mesh(UNIT_BOX, mat(day ? '#e8e2d4' : '#2c2a26'));
+      press.scale.set(16, 70, 12);
+      press.position.set(-188, -150, 26);
+      W.add(press);
+      const glass = new THREE.Mesh(UNIT_BOX, own(new THREE.MeshBasicMaterial({ color: day ? 0x3a5068 : 0xffe9a8 })));
+      glass.scale.set(0.4, 62, 4.5);
+      glass.position.set(-179.9, -150, 27.5);
+      const trim = new THREE.Mesh(UNIT_BOX, mat(v.accent));
+      trim.scale.set(17, 71, 1.6);
+      trim.position.set(-188, -150, 32.6);
+      W.add(glass, trim);
+      // Fence behind each end zone
+      const fenceMat = own(new THREE.MeshBasicMaterial({ color: day ? 0x6b7380 : 0x30343d, transparent: true, opacity: 0.45, side: THREE.DoubleSide }));
+      for (const fy of [yFar - 4, yNear + 6]) {
+        const fence = new THREE.Mesh(new THREE.PlaneGeometry(300, 7), fenceMat);
+        fence.rotation.x = Math.PI / 2;
+        fence.position.set(0, fy, 3.5);
+        W.add(fence);
+        for (let x = -150; x <= 150; x += 25) {
+          const p = new THREE.Mesh(UNIT_BOX, mat('#5a606b'));
+          p.scale.set(0.5, 0.5, 7.5);
+          p.position.set(x, fy, 3.75);
+          W.add(p);
+        }
+      }
+      // A tree line past the far end
+      const leaf = mat(day ? '#2f4a2a' : '#0b130e');
+      for (let i = 0; i < 46; i++) {
+        const tree = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 7), leaf);
+        const th = 40 + r.next() * 40;
+        tree.scale.set(10 + r.next() * 8, th, 10 + r.next() * 8);
+        tree.rotation.x = Math.PI / 2;
+        tree.position.set(-420 + (i / 45) * 840 + r.next() * 12, yFar + 170 + r.next() * 140, th / 2);
+        W.add(tree);
+      }
+      rim = 30;
+    } else {
+      slab({ x: -xIn, y: yFar, z: 3 }, { x: xIn, y: yFar, z: 3 }, { x: xIn, y: yFar + D, z: H }, { x: -xIn, y: yFar + D, z: H }, st.crowd);
+      slab({ x: xIn, y: yNear, z: 3 }, { x: -xIn, y: yNear, z: 3 }, { x: -xIn, y: yNear - D, z: H }, { x: xIn, y: yNear - D, z: H }, st.crowd);
+      for (const s of [-1, 1]) {
+        slab({ x: s * xIn, y: s > 0 ? yFar + D : yNear - D, z: 3 }, { x: s * xIn, y: s > 0 ? yNear - D : yFar + D, z: 3 }, { x: s * (xIn + sideD), y: s > 0 ? yNear - D : yFar + D, z: sideH }, { x: s * (xIn + sideD), y: s > 0 ? yFar + D : yNear - D, z: sideH }, st.crowd);
+      }
+      // A ribbon board in team colors along the front of the stands
+      const ribbon = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(v.accent).multiplyScalar(day ? 0.85 : 1.1) }));
+      const rb = new THREE.Mesh(UNIT_BOX, ribbon);
+      rb.scale.set(xIn * 2, 0.6, 3);
+      rb.position.set(0, yFar - 0.4, 3);
+      W.add(rb);
+      for (const sx of [-1, 1]) {
+        const side = new THREE.Mesh(UNIT_BOX, ribbon);
+        side.scale.set(0.6, yFar - yNear, 3);
+        side.position.set(sx * (xIn - 0.4), (yFar + yNear) / 2, 3);
+        W.add(side);
+      }
+      if (level === 'nfl') {
+        // Upper deck over a lit suite level, all the way around three sides
+        const gap = 12;
+        const UD = 120;
+        const UH = 78;
+        const z0 = H + gap + 6;
+        slab({ x: -xIn - sideD, y: yFar + D + 6, z: z0 }, { x: xIn + sideD, y: yFar + D + 6, z: z0 }, { x: xIn + sideD, y: yFar + D + UD, z: z0 + UH }, { x: -xIn - sideD, y: yFar + D + UD, z: z0 + UH }, 0.85);
+        for (const sx of [-1, 1]) {
+          const xa = sx * (xIn + sideD + 6);
+          const xb = sx * (xIn + sideD + UD);
+          slab({ x: xa, y: sx > 0 ? yFar + D : yNear - D, z: z0 }, { x: xa, y: sx > 0 ? yNear - D : yFar + D, z: z0 }, { x: xb, y: sx > 0 ? yNear - D : yFar + D, z: z0 + UH }, { x: xb, y: sx > 0 ? yFar + D : yNear - D, z: z0 + UH }, 0.85);
+        }
+        const suiteMat = own(new THREE.MeshBasicMaterial({ color: day ? 0x2b3a4f : 0xffd98a }));
+        const fascia = own(new THREE.MeshBasicMaterial({ color: new THREE.Color(v.accent) }));
+        const band = (x: number, y: number, sx: number, sy: number) => {
+          const suite = new THREE.Mesh(UNIT_BOX, suiteMat);
+          suite.scale.set(sx, sy, gap - 2);
+          suite.position.set(x, y, H + gap / 2 + 1);
+          const f = new THREE.Mesh(UNIT_BOX, fascia);
+          f.scale.set(sx, sy, 3.5);
+          f.position.set(x, y, z0 - 1);
+          W.add(suite, f);
+        };
+        band(0, yFar + D + 4, (xIn + sideD) * 2, 2);
+        for (const sx of [-1, 1]) band(sx * (xIn + sideD + 4), (yFar + yNear) / 2, 2, yFar - yNear + 2 * D);
+        rim = z0 + UH;
+      }
     }
     // Crowd
     const palette = ['#9aa0b0', '#2f3954', v.accent, '#6b7389', '#454f6a', '#c9ccd6', v.accent, '#7d6a5a'].map((c) => new THREE.Color(c));
@@ -556,16 +664,16 @@ export class Scene3D {
     const towers: Vec3[] =
       st.lights <= 2
         ? [
-            { x: -150, y: -60, z: 75 },
-            { x: 150, y: -60, z: 75 },
-            { x: -150, y: -240, z: 75 },
-            { x: 150, y: -240, z: 75 },
+            { x: -215, y: -40, z: 85 },
+            { x: 200, y: -40, z: 85 },
+            { x: -215, y: -260, z: 85 },
+            { x: 200, y: -260, z: 85 },
           ]
         : [
-            { x: -(xIn + sideD * 0.7), y: yFar + D, z: H + 45 },
-            { x: xIn + sideD * 0.7, y: yFar + D, z: H + 45 },
-            { x: -(xIn + sideD * 0.7), y: yNear - D, z: H + 45 },
-            { x: xIn + sideD * 0.7, y: yNear - D, z: H + 45 },
+            { x: -(xIn + sideD * 0.7), y: yFar + D, z: rim + 45 },
+            { x: xIn + sideD * 0.7, y: yFar + D, z: rim + 45 },
+            { x: -(xIn + sideD * 0.7), y: yNear - D, z: rim + 45 },
+            { x: xIn + sideD * 0.7, y: yNear - D, z: rim + 45 },
           ];
     for (const t of towers) {
       const pole = new THREE.Mesh(UNIT_BOX, mat('#2a2f3a'));
@@ -586,12 +694,12 @@ export class Scene3D {
     }
     if (dome) {
       const roof = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), own(new THREE.MeshBasicMaterial({ color: 0x1b2029, side: THREE.DoubleSide })));
-      roof.position.set(0, -150, H + 90);
+      roof.position.set(0, -150, rim + 40);
       W.add(roof);
       for (let i = -3; i <= 3; i++) {
         const strip = new THREE.Mesh(UNIT_BOX, own(new THREE.MeshBasicMaterial({ color: 0xfffaf0 })));
         strip.scale.set(4, 520, 1);
-        strip.position.set(i * 70, -150, H + 88);
+        strip.position.set(i * 70, -150, rim + 38);
         W.add(strip);
       }
     }

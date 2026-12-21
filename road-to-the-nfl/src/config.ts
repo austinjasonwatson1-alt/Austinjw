@@ -130,11 +130,12 @@ export const CONFIG = {
     level: 'nfl' as const,
     daily: {
       kicks: 10,
-      distanceYd: [28, 62] as [number, number], // first kick to last, with a little jitter
+      distanceYd: [28, 64] as [number, number], // first kick to last, with a little jitter
       maxWindMph: 18,
       makeBonus: 10, // per make, on top of the distance in yards
       pureBonus: 5, // pure contact (inside the sweet spot)
-      streakBonus: 5, // each make in a row after the first
+      streakBonus: 3, // per make in the current run: the 2nd in a row +3, the 3rd +6, ... up to streakCap
+      streakCap: 8,
     },
     ladder: { startYd: 40, stepYd: 3, maxWindMph: 14, pressurePerRung: 0.05 },
     h2h: {
@@ -204,6 +205,9 @@ export const CONFIG = {
     agingPowerLoss: [2, 4], // per season, from agingStartAge
     agingTouchAge: 37, // Accuracy and Consistency start to slip
     agingTouchLoss: [1, 3],
+    // Age ceiling: skill points can't buy back what age takes. Power tops out lower each year
+    // from powerFrom; Accuracy, Consistency and Wind control from touchFrom. Composure never fades.
+    ageCap: { powerFrom: 31, powerPerYear: 3.5, touchFrom: 34, touchPerYear: 3 },
 
     skillCost: [
       // cost per level when going FROM a rating below `below`
@@ -285,7 +289,9 @@ export const CONFIG = {
       college: { games: 12, bowlWins: 6, playoffWins: 10, playoffRounds: 4 },
       nfl: { games: 17, playoffSeeds: 7, byeSeeds: 1, playoffRounds: 4 }, // top 7 in the conference; the 1 seed gets a bye
       // Your team's average strength vs an average opponent of 50 (college: vs same-tier opponents)
-      teamEdge: { hs: 7, college: 10, nfl: 2 },
+      teamEdge: { hs: 8, college: 10, nfl: 2 },
+      // Playoff opponents' average strength, round by round (they get tougher as you advance)
+      playoffOpp: { hs: [47, 50, 53, 57], college: [62, 65, 68, 72], nfl: [62, 62, 64, 66] },
     },
 
     honors: {
@@ -319,6 +325,9 @@ export const CONFIG = {
       rookieSalary: [0.88, 1.1], // $M
       udfaSalary: 0.84,
       veteranSalaryPerOvr: 0.09, // $M per overall point above 70 on re-signing
+      ageDiscountFrom: 34, // free-agent teams knock this much off an old kicker's overall, per year past ageDiscountFrom
+      ageDiscountPerYear: 3,
+      veteranRetireAge: 36, // from this age, a season with no games ends the career
       contractYears: { drafted: 4, udfa: 3, resign: [2, 4] },
       hotSeatPct: 0.75, // over the last 10 FG attempts: a rival comes to camp
       cutPct: 0.65, // worse than this over the last 10 attempts (or trust < cutTrust): cut
@@ -337,7 +346,9 @@ export const CONFIG = {
       withdrawRivalEdge: 3, // the kicker he brought in is about this much better than you
     },
 
-    hallOfFame: { points: 2300, honors: 8, longFg: 60 },
+    // Hall of Fame: honor units (First-team All-Pro 1, Second-team .6, Pro Bowl .35) / honors,
+    // NFL points / points (capped), FG% above pctFloor x pctWeight, rings, a 60-yarder.
+    hallOfFame: { points: 1800, honors: 7, longFg: 60, pctFloor: 0.85, pctWeight: 4, finalist: 1.6, enshrined: 2.2, firstBallot: 2.9 },
 
     league: {
       // Other kickers' ratings by level (college by program tier) and how often they kick
@@ -349,7 +360,7 @@ export const CONFIG = {
       makeScale: { hs: 0.78, college: 0.92, nfl: 0.95 }, // real kickers miss ones they should make
       minAttempts: { hs: 5, college: 10, nfl: 15 }, // fewer than this and voters discount you
       // How many kickers get each honor
-      awards: { allState: 2, allConference: 1, allAmerican: 2, proBowl: 2 },
+      awards: { allState: 2, allConference: 1, allAmerican: 3, proBowl: 2 },
     },
 
     records: {
@@ -440,6 +451,7 @@ export const CONFIG = {
     reverb: 0.22, // stadium echo on everything
     fanfare: 0.42, // brass for records, titles and awards
     band: 0.3, // high school and college bands after a home make
+    chant: 1, // crowd chants and the drumline while you line up a big kick
   },
 
   presentation: {

@@ -101,3 +101,11 @@ export function stageLevel(stage: string): LevelKey {
 export function clampSkill(n: number): number {
   return Math.max(1, Math.min(99, Math.round(n)));
 }
+
+/** The highest a skill can go at this age (age takes Power first, then the touch skills). */
+export function skillCap(key: string, age: number): number {
+  const A = CONFIG.career.ageCap;
+  if (key === 'power') return Math.max(40, Math.round(99 - Math.max(0, age - A.powerFrom) * A.powerPerYear));
+  if (key === 'composure') return 99;
+  return Math.max(40, Math.round(99 - Math.max(0, age - A.touchFrom) * A.touchPerYear));
+}

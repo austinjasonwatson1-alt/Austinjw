@@ -532,6 +532,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, cam: Camera, w: numbe
   if (!v.replay) drawAimGuide(ctx, cam, v);
   drawTracer(ctx, cam, v);
   if (!v.replay) drawReticle(ctx, cam, v);
+  if (!v.venue?.dome) drawWeather(ctx, w, h, v);
   drawPost(ctx, w, h, v);
 }
 

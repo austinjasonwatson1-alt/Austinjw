@@ -283,10 +283,51 @@ class SoundEngine {
   }
 
   private chantTimer: number | null = null;
-  private chantMode: 'home' | 'road' | null = null;
+  private chantMode: 'home' | 'road' | 'band' | null = null;
+  private chantBeat = 0;
 
-  /** Crowd chant while you line up a big kick: home crowds stomp and clap, road crowds boo and whistle. */
-  chant(mode: 'home' | 'road' | null) {
+  /** A crowd shouting one syllable: a chorus of voices through two vowel formants. */
+  private voices(t: number, dur: number, f1: number, f2: number, amp: number) {
+    const ctx = this.ctx!;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(amp, t + 0.04);
+    out.gain.setValueAtTime(amp * 0.85, t + dur * 0.7);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
+    out.connect(this.master!);
+    const bands = [f1, f2].map((f, i) => {
+      const b = ctx.createBiquadFilter();
+      b.type = 'bandpass';
+      b.frequency.value = f;
+      b.Q.value = 5;
+      const g = ctx.createGain();
+      g.gain.value = i === 0 ? 1 : 0.6;
+      b.connect(g).connect(out);
+      return b;
+    });
+    for (let i = 0; i < 10; i++) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = 120 + Math.random() * 110;
+      o.frequency.linearRampToValueAtTime(o.frequency.value * 0.92, t + dur);
+      for (const b of bands) o.connect(b);
+      o.start(t);
+      o.stop(t + dur + 0.15);
+    }
+    this.noiseBurst(t, 'bandpass', f2, 2, amp * 0.25, 0.01, dur * 0.6);
+  }
+
+  /** Bass drum for the drumline. */
+  private bassDrum(t: number, amp: number) {
+    this.tone(t, 'sine', 110, 55, 0.09, amp, 0.003, 0.3);
+  }
+
+  /**
+   * Crowd chant while you line up a big kick. home: stomp-stomp-clap and "Let's go!".
+   * band (high school and college home games): the drumline cadence under the chant.
+   * road: boos and whistles.
+   */
+  chant(mode: 'home' | 'road' | 'band' | null) {
     if (mode === this.chantMode) return;
     this.chantMode = mode;
     if (this.chantTimer !== null) window.clearInterval(this.chantTimer);
@@ -295,11 +336,28 @@ class SoundEngine {
     const beat = () => {
       if (!this.ctx || this.chantMode !== mode) return;
       const t = this.ctx.currentTime;
-      if (mode === 'home') {
-        // stomp, stomp, clap
+      const n = this.chantBeat++;
+      const A = CONFIG.audio.chant;
+      if (mode === 'band') {
+        // Drumline cadence: bass on the beats, snare sixteenths with accents, then "Let's go!"
+        for (let i = 0; i < 8; i++) {
+          const dt = i * 0.15;
+          this.snare(t + dt, (i % 4 === 0 ? 0.22 : 0.1) * A);
+          if (i % 2 === 0) this.bassDrum(t + dt, (i === 0 ? 0.5 : 0.3) * A);
+        }
+        if (n % 2 === 1) {
+          this.voices(t + 0.05, 0.2, 600, 1750, 0.16 * A); // "let's"
+          this.voices(t + 0.37, 0.34, 520, 900, 0.2 * A); // "go!"
+        }
+      } else if (mode === 'home') {
+        // stomp, stomp, clap ... then the crowd joins in
         for (const [dt, kind] of [[0, 'stomp'], [0.32, 'stomp'], [0.64, 'clap']] as const) {
-          if (kind === 'stomp') this.noiseBurst(t + dt, 'lowpass', 220, 0.8, 0.35, 0.005, 0.12, this.brown!);
-          else this.noiseBurst(t + dt, 'bandpass', 2300, 1.4, 0.3, 0.002, 0.07);
+          if (kind === 'stomp') this.noiseBurst(t + dt, 'lowpass', 220, 0.8, 0.35 * A, 0.005, 0.12, this.brown!);
+          else this.noiseBurst(t + dt, 'bandpass', 2300, 1.4, 0.3 * A, 0.002, 0.07);
+        }
+        if (n % 3 === 2) {
+          this.voices(t + 0.86, 0.14, 600, 1750, 0.15 * A);
+          this.voices(t + 1.0, 0.18, 520, 900, 0.17 * A);
         }
       } else {
         // a rolling boo plus scattered whistles
@@ -323,8 +381,9 @@ class SoundEngine {
         if (Math.random() < 0.6) this.tone(t + Math.random() * 0.8, 'sine', 2600, 2200, 0.4, 0.04, 0.03, 0.4);
       }
     };
+    this.chantBeat = 0;
     beat();
-    this.chantTimer = window.setInterval(beat, mode === 'home' ? 1200 : 1500);
+    this.chantTimer = window.setInterval(beat, mode === 'road' ? 1500 : 1200);
   }
 
   /** Referee whistle (timeouts). */
@@ -538,6 +597,39 @@ class SoundEngine {
     }
     this.timpani(t + 0.45, 98, A * 1.2);
     this.cymbal(t + 0.45, A * 0.5);
+  }
+
+  /**
+   * The full fight song (an original tune) for a big home make in high school and college:
+   * two brass phrases over a march beat, ending on a held chord with cymbals.
+   */
+  fightSong() {
+    if (!this.ctx) return;
+    const t0 = this.ctx.currentTime + 0.3;
+    const A = CONFIG.audio.band;
+    const beat = 0.21; // about 143 bpm, eighth-note grid
+    // [start in eighths, length in eighths, melody Hz]
+    const tune: [number, number, number][] = [
+      [0, 1, 392], [1, 1, 440], [2, 2, 523.3], [4, 2, 523.3], [6, 1, 587.3], [7, 1, 523.3],
+      [8, 2, 659.3], [10, 2, 523.3], [12, 4, 392],
+      [16, 1, 440], [17, 1, 493.9], [18, 2, 587.3], [20, 2, 587.3], [22, 1, 659.3], [23, 1, 587.3],
+      [24, 2, 698.5], [26, 1, 659.3], [27, 1, 587.3], [28, 4, 523.3],
+    ];
+    const bass = [130.8, 196, 130.8, 196, 146.8, 196, 130.8, 196];
+    for (const [at, len, f] of tune) {
+      this.brass(t0 + at * beat, f, len * beat * 0.85, A * 0.55);
+      this.brass(t0 + at * beat, f * 0.75, len * beat * 0.85, A * 0.25); // harmony a fourth below
+    }
+    for (let i = 0; i < 16; i++) {
+      const at = t0 + i * beat * 2;
+      this.brass(at, bass[i % bass.length] / 2, beat * 1.2, A * 0.3);
+      this.bassDrum(at, A * 0.5);
+      this.snare(at + beat, A * 0.35);
+    }
+    const end = t0 + 32 * beat;
+    for (const f of [261.6, 329.6, 392, 523.3]) this.brass(end, f, 1.2, A * 0.35);
+    this.timpani(end, 98, A * 1.2);
+    this.cymbal(end, A * 0.6);
   }
 
   /** Stadium air horn (NFL home makes in big moments). */

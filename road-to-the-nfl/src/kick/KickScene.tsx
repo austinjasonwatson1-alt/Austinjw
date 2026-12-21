@@ -163,14 +163,14 @@ function slowScale(fi: number, decideIndex: number): number {
 }
 
 /** The crowd and the posts react the moment the result is known. */
-function react(r: KickResult, home: boolean, level: LevelKey, game: boolean) {
+function react(r: KickResult, home: boolean, level: LevelKey, game: boolean, big: boolean) {
   if (r.outcome === 'GOOD_UPRIGHT' || r.outcome === 'UPRIGHT_NO' || r.outcome === 'GOOD_CROSSBAR' || r.outcome === 'CROSSBAR_NO') sound.clang();
   if (r.outcome === 'BLOCKED') sound.block();
   // On the road the crowd is against you: they groan at your makes and roar at your misses.
   if (r.made === home) sound.roar(r.slowMo ? 1.3 : 1);
   else sound.groan();
-  // The home band answers a make in high school and college.
-  if (game && home && r.made && level !== 'nfl') sound.bandHit();
+  // The home band answers a make in high school and college (a big one gets the whole fight song, below).
+  if (game && home && r.made && level !== 'nfl' && !big) sound.bandHit();
 }
 
 const HASH_LABEL = { L: 'Left hash', M: 'Middle', R: 'Right hash' } as const;
@@ -382,7 +382,7 @@ export function KickScene(props: Props) {
   useEffect(() => {
     const live = ui.phase === 'aim' || ui.phase === 'power' || ui.phase === 'accuracy';
     sound.heartbeat(live && eff > 0.3 ? eff : 0);
-    sound.chant(live && (props.pressure ?? 0) >= 0.35 && mode === 'game' && !venue.dome ? (home ? 'home' : 'road') : null);
+    sound.chant(live && (props.pressure ?? 0) >= 0.35 && mode === 'game' && !venue.dome ? (!home ? 'road' : setup.level === 'nfl' ? 'home' : 'band') : null);
     return () => {
       sound.heartbeat(0);
       sound.chant(null);
@@ -669,9 +669,9 @@ export function KickScene(props: Props) {
         spin = fi * 0.42;
         if (s.decidedAt === null && i >= r.decideIndex) {
           s.decidedAt = t;
-          react(r, cb.current.home, cb.current.setup.level, cb.current.mode === 'game');
-          cb.current.onResult(r, shotRef.current!);
           const rec = r.made && cb.current.isRecord(r);
+          react(r, cb.current.home, cb.current.setup.level, cb.current.mode === 'game', r.made && (!!cb.current.clutch || !!rec));
+          cb.current.onResult(r, shotRef.current!);
           if (r.made && (cb.current.clutch || rec)) {
             s.celebrateAt = t;
             s.shakeUntil = t + 0.5;
@@ -680,6 +680,7 @@ export function KickScene(props: Props) {
             if (cb.current.home) {
               sound.roar(1.5);
               if (cb.current.setup.level === 'nfl') sound.horn();
+              else if (cb.current.mode === 'game') timers.current.push(window.setTimeout(() => sound.fightSong(), 1300));
               for (const ft of FIREWORK_TIMES) timers.current.push(window.setTimeout(() => sound.firework(), ft * 1000));
             }
             setUi((u) => ({ ...u }));

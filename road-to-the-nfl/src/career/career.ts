@@ -11,7 +11,7 @@ import { checkMilestones, seedMilestones } from './milestones';
 import { makeRecordBook, updateRecords, type RecordBook, type RecordScope } from './records';
 import { advanceStandings, buildStandings, mySeed, sorted } from './standings';
 import { advanceNemesis, blankCounters, easeSlump, effectiveSkills, pressFor, startSlump, trackKicks, type PressConf } from './story';
-import { clampSkill, costToRaise, evenSkills, kickPoints, levelCost, overall, stageLevel } from './progression';
+import { clampSkill, costToRaise, evenSkills, kickPoints, levelCost, overall, skillCap, stageLevel } from './progression';
 import type { Career, CareerSummary, Contract, KickerProfile, Offer, Rival, SchedGame, SeasonLine, SkillKey, Team } from './types';
 
 const C = () => CONFIG.career;
@@ -277,7 +277,8 @@ export function statContext(c: Career): StatContext {
 
 export interface GameSummary {
   game: SchedGame;
-  pointsEarned: number;
+  pointsEarned: number; // everything this game put in the bank: kicks plus record, milestone, title and award bonuses
+  kickPoints: number; // just the kicks
   trustBefore: number;
   trustAfter: number;
   notes: string[];
@@ -439,7 +440,9 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
   c.week += 1;
   c.drillDone = false;
   advanceSchedule(c, rng);
-  return { career: c, summary: { game: g, pointsEarned: pts, trustBefore, trustAfter: c.trust, notes, press } };
+  // Bonuses (records, milestones, a title, season awards) land in the bank too: count them in what this game earned.
+  const earned = Math.max(0, c.points - c0.points);
+  return { career: c, summary: { game: g, pointsEarned: earned, kickPoints: pts, trustBefore, trustAfter: c.trust, notes, press } };
 }
 
 function jobChecks(c: Career, rng: Rng, notes: string[]) {
@@ -539,7 +542,7 @@ function advanceSchedule(c: Career, rng: Rng) {
     const opp = lvl === 'hs' ? genHsOpp(rng, c.team!.name) : lvl === 'college' ? { ...rng.pick(COLLEGES.filter((t) => t.name !== c.team!.name)) } : { ...rng.pick(NFL_TEAMS.filter((t) => t.name !== c.team!.name)) };
     const g: SchedGame = {
       week: c.schedule.length + 1,
-      opp: { ...opp, strength: teamStrength(rng, lvl === 'college' && c.team!.tier !== 'major' ? 64 : 62, 7) },
+      opp: { ...opp, strength: teamStrength(rng, S.playoffOpp[lvl][Math.max(0, labels.indexOf(nextLabel))] ?? 62, 6) },
       home: rng.next() < 0.5,
       label: nextLabel,
       playoff: true,
@@ -596,6 +599,14 @@ export function afterReview(c0: Career): Career {
       if (a + k > 0) news(c, `The touch fades a little: Accuracy -${a}, Consistency -${k}.`);
     }
   }
+  // The age ceiling: what age takes, points can't buy back.
+  const capped: string[] = [];
+  for (const key of Object.keys(c.skills) as SkillKey[]) {
+    const cap = skillCap(key, c.age);
+    if (c.skills[key] > cap) c.skills[key] = cap;
+    if (cap < 99 && (key === 'power' || key === 'accuracy')) capped.push(`${key === 'power' ? 'Power' : 'Accuracy'} ${cap}`);
+  }
+  if (capped.length) news(c, `Age ${c.age}: your ceiling is now ${capped.join(', ')}.`);
   for (const n of endOfSeasonBusiness(c, rngFor(c, 'biz'))) news(c, n);
   if (c.stage === 'nfl' && c.contract) c.contract.years -= 1;
   c.pending = { kind: 'offseason', campDone: false };
@@ -630,6 +641,9 @@ export function finishOffseason(c0: Career): Career {
     if (paid) news(c, paid);
     if (c.role === 'unsigned') {
       if (c.unsignedWeeks >= 17 * C().nfl.seasonsUnsignedToRetire + 10) return retire(c, 'No team calls. The career ends.');
+      // A veteran who sat out a whole season hears the message.
+      const last = c.history[c.history.length - 1];
+      if (c.age >= C().nfl.veteranRetireAge && last?.stage === 'nfl' && last.games === 0) return retire(c, 'A season without a call. Time to hang up the cleats.');
       const offers = freeAgentOffers(c, rng);
       c.seasonNo += 1;
       if (offers.length) {
@@ -649,7 +663,8 @@ export function finishOffseason(c0: Career): Career {
         const market = +(1.2 + Math.max(0, overall(c.skills) - 70) * C().nfl.veteranSalaryPerOvr * 3).toFixed(2);
         const R = CONFIG.business.resign;
         const shape = (id: string, title: string, years: number, mult: number, note: string): Offer => {
-          const contract = { years, salary: +(market * mult).toFixed(2) };
+          // Older kickers get shorter deals.
+          const contract = { years: Math.min(years, Math.max(1, 40 - c.age)), salary: +(market * mult).toFixed(2) };
           return { id, kind: 'freeAgent', team: c.team!, title, note, rivalOvr: null, contract };
         };
         c.pending = {
@@ -941,7 +956,7 @@ function collegeOffers(c: Career, rng: Rng): Offer[] {
 }
 
 function freeAgentOffers(c: Career, rng: Rng): Offer[] {
-  const ovr = overall(c.skills) - Math.max(0, c.age - 36) * 2; // teams shy away from old legs
+  const ovr = overall(c.skills) - Math.max(0, c.age - C().nfl.ageDiscountFrom) * C().nfl.ageDiscountPerYear; // teams shy away from old legs
   const n = ovr >= 80 ? 2 : ovr >= 72 ? (rng.next() < 0.6 ? 1 : 0) : rng.next() < 0.25 ? 1 : 0;
   const teams = [...NFL_TEAMS].filter((t) => t.name !== c.team?.name).sort(() => rng.next() - 0.5).slice(0, n);
   return teams.map((t, i) => {
@@ -1028,7 +1043,9 @@ export function simUnsignedWeek(c0: Career): Career {
     endSeason(c);
     return c;
   }
-  const chance = C().nfl.tryoutChancePerWeek * (overall(c.skills) >= 72 ? 1.2 : 0.8);
+  // Injured teams call younger legs first.
+  const ovr = overall(c.skills) - Math.max(0, c.age - C().nfl.ageDiscountFrom) * C().nfl.ageDiscountPerYear;
+  const chance = C().nfl.tryoutChancePerWeek * (ovr >= 72 ? 1.2 : ovr >= 62 ? 0.8 : 0.1);
   if (rng.next() < chance) {
     const t = rng.pick(NFL_TEAMS);
     c.pending = { kind: 'tryout', team: { ...t, strength: teamStrength(rng, 50, 10) }, contract: { years: 1, salary: C().nfl.udfaSalary } };
@@ -1085,7 +1102,7 @@ export function resolveTryout(c0: Career, makes: boolean[]): Career {
 export function spendPoint(c0: Career, key: SkillKey): Career {
   const c = clone(c0);
   const cost = levelCost(c.skills[key]);
-  if (c.points < cost || c.skills[key] >= 99) return c0;
+  if (c.points < cost || c.skills[key] >= skillCap(key, c.age)) return c0;
   c.points -= cost;
   c.skills[key] += 1;
   return c;
@@ -1096,7 +1113,7 @@ export function applyDrill(c0: Career, key: SkillKey, makes: boolean[]): Career 
   const c = clone(c0);
   let bank = makes.filter(Boolean).length * C().points.drillPerMake * earnMult(c) + (c.drillBank ?? 0);
   const start = c.skills[key];
-  while (bank >= levelCost(c.skills[key]) && c.skills[key] < 99) {
+  while (bank >= levelCost(c.skills[key]) && c.skills[key] < skillCap(key, c.age)) {
     bank -= levelCost(c.skills[key]);
     c.skills[key] += 1;
   }
@@ -1149,15 +1166,24 @@ export function careerTotals(c: Career) {
   };
 }
 
+/** Hall of Fame case: honors carry the most weight, then accuracy, scoring, rings and the big leg. */
+export function hallOfFameScore(c: Career): number {
+  const t = careerTotals(c);
+  const H = C().hallOfFame;
+  const n = (re: RegExp) => c.honors.filter((h) => re.test(h)).length;
+  const honors = n(/First-team All-Pro/) * 1 + n(/Second-team All-Pro/) * 0.6 + n(/Pro Bowl/) * 0.35;
+  const sb = c.titles.filter((h) => /Super Bowl/.test(h)).length;
+  const pctBonus = t.nflFga >= 100 ? Math.max(0, t.nflFgm / t.nflFga - H.pctFloor) * H.pctWeight : 0;
+  return honors / H.honors + Math.min(1, t.nflPoints / H.points) * 0.6 + pctBonus + Math.min(2, sb) * 0.15 + (c.longest >= H.longFg ? 0.15 : 0);
+}
+
 export function hallOfFameVerdict(c: Career): { verdict: string; note: string } {
   const t = careerTotals(c);
   const H = C().hallOfFame;
-  const bigHonors = c.honors.filter((h) => /Pro Bowl|All-Pro/.test(h)).length;
-  const sb = c.titles.filter((h) => /Super Bowl/.test(h)).length;
-  const score = t.nflPoints / H.points + bigHonors / H.honors + (c.longest >= H.longFg ? 0.3 : 0) + sb * 0.25;
-  if (score >= 2.2) return { verdict: 'First-ballot Hall of Famer', note: 'A gold jacket on the first try. One of the best to ever do it.' };
-  if (score >= 1.5) return { verdict: 'Hall of Famer', note: 'Enshrined in Canton after a short wait.' };
-  if (score >= 1) return { verdict: 'Hall of Fame finalist', note: 'Close. The voters keep talking about you.' };
+  const score = hallOfFameScore(c);
+  if (score >= H.firstBallot) return { verdict: 'First-ballot Hall of Famer', note: 'A gold jacket on the first try. One of the best to ever do it.' };
+  if (score >= H.enshrined) return { verdict: 'Hall of Famer', note: 'Enshrined in Canton after a short wait.' };
+  if (score >= H.finalist) return { verdict: 'Hall of Fame finalist', note: 'Close. The voters keep talking about you.' };
   if (t.nflSeasons >= 6) return { verdict: 'Respected veteran', note: 'A long, steady NFL career. Not Canton, but plenty of teams were glad to have you.' };
   if (t.nflSeasons >= 1) return { verdict: 'Made it to the NFL', note: 'Most kickers never get here. You did.' };
   return { verdict: 'The road ended early', note: 'The NFL never came, but the kicks were real.' };
