@@ -17,6 +17,9 @@ import { Schedule } from './Schedule';
 import { LeagueView } from './League';
 import { Trophies } from './Trophies';
 import { HighlightPlayer } from './HighlightPlayer';
+import { Ceremony } from './Ceremony';
+import { announce } from '../../ui/BadgeToast';
+import { awardCareer } from '../../career/badges';
 
 /** Light team colours get darkened behind the white header text. */
 const teamShade = (hex: string) => (inkOn(hex) === '#ffffff' ? hex : `color-mix(in srgb, ${hex} 50%, #000)`);
@@ -27,6 +30,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [saved, setSaved] = useState(true);
   const [more, setMore] = useState(false);
+  const [again, setAgain] = useState(false); // watching the retirement ceremony again
   const mainRef = useRef<HTMLElement>(null);
   const firstTab = useRef(true);
   // A new tab moves keyboard and screen-reader focus to its content.
@@ -47,6 +51,7 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
   // Autosave on every change (games, spending, decisions).
   useEffect(() => {
     setSaved(saveCareer(c));
+    announce(awardCareer(c));
   }, [c]);
 
   const accent = accentFor(c.team);
@@ -64,7 +69,10 @@ export function CareerApp({ initial, onMenu }: { initial: Career; onMenu: () => 
     return <KickSeries title={overlay.title} intro={overlay.intro} kicks={overlay.kicks} career={c} rival={overlay.rival} verdict={overlay.verdict} onDone={overlay.done} onBack={() => setOverlay(null)} />;
   }
 
-  if (c.pending?.kind === 'retired' && c.summary) return <Summary c={c} onMenu={onMenu} />;
+  if (c.pending?.kind === 'retired' && c.summary) {
+    if (!c.ceremony || again) return <Ceremony c={c} onDone={(n) => { setC(n); setAgain(false); }} />;
+    return <Summary c={c} onMenu={onMenu} onCeremony={() => setAgain(true)} />;
+  }
 
   const s = c.season;
   const pts = Math.floor(c.points);

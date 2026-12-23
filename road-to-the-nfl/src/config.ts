@@ -327,6 +327,8 @@ export const CONFIG = {
       veteranSalaryPerOvr: 0.09, // $M per overall point above 70 on re-signing
       ageDiscountFrom: 34, // free-agent teams knock this much off an old kicker's overall, per year past ageDiscountFrom
       ageDiscountPerYear: 3,
+      provenPct: 0.8, // teams mark down a kicker below this FG% over his last two NFL seasons...
+      provenPerPoint: 1.2, // ...by this much overall per percentage point
       veteranRetireAge: 36, // from this age, a season with no games ends the career
       contractYears: { drafted: 4, udfa: 3, resign: [2, 4] },
       hotSeatPct: 0.75, // over the last 10 FG attempts: a rival comes to camp
@@ -348,16 +350,17 @@ export const CONFIG = {
 
     // Hall of Fame: honor units (First-team All-Pro 1, Second-team .6, Pro Bowl .35) / honors,
     // NFL points / points (capped), FG% above pctFloor x pctWeight, rings, a 60-yarder.
-    hallOfFame: { points: 1800, honors: 7, longFg: 60, pctFloor: 0.85, pctWeight: 4, finalist: 1.6, enshrined: 2.2, firstBallot: 2.9 },
+    hallOfFame: { points: 1800, honors: 7, longFg: 60, pctFloor: 0.85, pctWeight: 4, finalist: 1.6, enshrined: 2.2, firstBallot: 3.2 },
 
     league: {
       // Other kickers' ratings by level (college by program tier) and how often they kick
       mean: { hs: 46, small: 58, mid: 63, major: 68, nfl: 79 },
       overallSd: 5,
-      fgaPerGame: { hs: 0.9, college: 1.5, nfl: 1.9 },
+      fgaPerGame: { hs: 0.9, college: 1.5, nfl: 2.2 },
       xpPerGame: { hs: 3, college: 3.3, nfl: 2.4 },
       maxTry: { hs: 44, college: 53, nfl: 58 },
-      makeScale: { hs: 0.78, college: 0.92, nfl: 0.95 }, // real kickers miss ones they should make
+      makeScale: { hs: 0.78, college: 0.92, nfl: 0.97 }, // real kickers miss ones they should make
+      voterAccuracy: 2.5, // how hard award voters weigh accuracy against volume
       minAttempts: { hs: 5, college: 10, nfl: 15 }, // fewer than this and voters discount you
       // How many kickers get each honor
       awards: { allState: 2, allConference: 1, allAmerican: 3, proBowl: 2 },
@@ -436,9 +439,13 @@ export const CONFIG = {
   },
 
   difficulty: {
-    easy: { label: 'Easy', accuracy: 10, composure: 6, windControl: 6, consistency: 6, meterSpeed: 0.85 },
-    normal: { label: 'Normal', accuracy: 0, composure: 0, windControl: 0, consistency: 0, meterSpeed: 1 },
-    hard: { label: 'Hard', accuracy: -8, composure: -4, windControl: -4, consistency: -4, meterSpeed: 1.15 },
+    // Rating shifts apply in full to an elite kicker and only partly to a beginner (shiftFloor), so Hard
+    // doesn't crush a high schooler and still tests a 99. league: how much better the other kickers are.
+    // Tuned with scripts/human.sh (casual, average and sharp players).
+    easy: { label: 'Easy', blurb: 'Slower meters, a bigger sweet spot, a clearer wind read and softer competition for awards.', accuracy: 12, composure: 10, windControl: 10, consistency: 10, meterSpeed: 0.8, league: -3 },
+    normal: { label: 'Normal', blurb: 'The meters as designed. Other kickers push you for every award.', accuracy: 0, composure: 0, windControl: 0, consistency: 0, meterSpeed: 1, league: 0 },
+    hard: { label: 'Hard', blurb: 'Faster meters, a smaller sweet spot, a fuzzy wind read, and rivals who rarely miss.', accuracy: -20, composure: -14, windControl: -20, consistency: -16, meterSpeed: 1.22, league: 4 },
+    shiftFloor: 0.4,
   },
 
   audio: {

@@ -317,11 +317,14 @@ export function applyPageSettings() {
 /** Difficulty shifts the ratings the kick uses and the meter speed. */
 export function applyDifficulty(k: KickerRatings, d: Difficulty): KickerRatings {
   const D = CONFIG.difficulty[d];
+  const lo = CONFIG.difficulty.shiftFloor;
+  // Penalties grow with the rating; help is the same for everyone.
+  const shift = (r: number, by: number) => clampSkill(r + (by < 0 ? by * (lo + (1 - lo) * Math.max(0, Math.min(1, (r - 40) / 59))) : by));
   return {
     power: k.power,
-    accuracy: clampSkill(k.accuracy + D.accuracy),
-    composure: clampSkill(k.composure + D.composure),
-    windControl: clampSkill(k.windControl + D.windControl),
-    consistency: clampSkill(k.consistency + D.consistency),
+    accuracy: shift(k.accuracy, D.accuracy),
+    composure: shift(k.composure, D.composure),
+    windControl: shift(k.windControl, D.windControl),
+    consistency: shift(k.consistency, D.consistency),
   };
 }

@@ -68,7 +68,7 @@ export function LeagueView({ c }: { c: Career }) {
           </label>
         )}
       </div>
-      <div className="table-wrap">
+      <div className="table-wrap" tabIndex={0} role="group" aria-label="Table, scrolls sideways">
         <table className="tbl standings">
           <thead>
             <tr>

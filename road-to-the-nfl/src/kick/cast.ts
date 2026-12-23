@@ -139,9 +139,9 @@ export function sceneFigures(v: SceneView): SceneFigure[] {
   }
   addFig({
     pose: v.leftFoot
-      ? mirrorPose(kickerPose(mirrorFrame(spot), v.time, v.sinceLock, made === null || v.kickoff ? null : { made }, v.sinceDecide))
-      : kickerPose(spot, v.time, v.sinceLock, made === null || v.kickoff ? null : { made }, v.sinceDecide),
-    kit: P.team,
+      ? mirrorPose(kickerPose(mirrorFrame(spot), v.time, v.sinceLock, made === null || v.kickoff ? null : { made }, v.sinceDecide, v.look?.celebration))
+      : kickerPose(spot, v.time, v.sinceLock, made === null || v.kickoff ? null : { made }, v.sinceDecide, v.look?.celebration),
+    kit: v.look ? { ...P.team, cleats: v.look.cleats } : P.team,
     facing: 'away',
     number: P.kickerNumber,
     name: P.kickerName.split(' ').slice(-1)[0],

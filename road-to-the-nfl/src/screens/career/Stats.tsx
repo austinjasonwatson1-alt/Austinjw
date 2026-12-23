@@ -6,6 +6,7 @@ import { addLegacy, readSettings } from '../../career/story';
 import { careerReport } from '../../career/report';
 import { type Career, type Highlight } from '../../career/types';
 import { Trophies } from './Trophies';
+import { BackupCard } from './BackupCard';
 import { HighlightPlayer } from './HighlightPlayer';
 import { Stat } from './shared';
 import { RecordBookView } from './Schedule';
@@ -45,7 +46,7 @@ export function Stats({ c, hideTotals = false }: { c: Career; hideTotals?: boole
         })}
       </div>
       <h2>Season by season</h2>
-      <div className="table-wrap">
+      <div className="table-wrap" tabIndex={0} role="group" aria-label="Table, scrolls sideways">
         <table className="tbl">
           <thead>
             <tr>
@@ -118,7 +119,7 @@ export function Stats({ c, hideTotals = false }: { c: Career; hideTotals?: boole
 // ---------------------------------------------------------------------------
 // Retirement
 
-export function Summary({ c, onMenu }: { c: Career; onMenu: () => void }) {
+export function Summary({ c, onMenu, onCeremony }: { c: Career; onMenu: () => void; onCeremony: () => void }) {
   const s = c.summary!;
   const [watch, setWatch] = useState<Highlight | null>(null);
   useEffect(() => {
@@ -134,7 +135,9 @@ export function Summary({ c, onMenu }: { c: Career; onMenu: () => void }) {
         <div className="verdict">
           <div className="verdict-big">{s.verdict}</div>
           <p className="lede">{s.verdictNote}</p>
+          {c.ceremony?.farewell && <p className="tr-farewell">"{c.ceremony.farewell}"</p>}
         </div>
+        <BackupCard c={c} />
         <div className="line-grid wide">
           <Stat k="Career points" v={s.points} />
           <Stat k="NFL points" v={s.nflPoints} />
@@ -146,6 +149,9 @@ export function Summary({ c, onMenu }: { c: Career; onMenu: () => void }) {
         <Trophies c={c} onWatch={setWatch} />
         <Stats c={c} hideTotals />
         <div className="btn-row">
+          <button className="ghost" onClick={onCeremony}>
+            Watch the ceremony again
+          </button>
           <button className="primary" onClick={onMenu}>
             Back to menu
           </button>

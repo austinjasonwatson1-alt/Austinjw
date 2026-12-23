@@ -15,6 +15,9 @@ import { KickScene } from '../../kick/KickScene';
 import { describeWind, kickoffGoalLineYd, type KickoffInfo, type KickoffType, type KickSetup } from '../../kick/physics';
 import { longTargets } from '../../career/records';
 import { ScoreBug } from './ScoreBug';
+import { awardCareer, readBadges, type BadgeDef } from '../../career/badges';
+import { newlyUnlocked } from '../../career/cosmetics';
+import { BadgeIcon } from '../../ui/BadgeToast';
 import { Confetti, RecordBookCard, TitleCelebration } from '../../ui/Celebrate';
 
 interface Props {
@@ -35,7 +38,7 @@ export function GameDay({ career, game, onFinish }: Props) {
   const [ask, setAsk] = useState<AskMoment | null>(null);
   const [moment, setMoment] = useState<KickMoment | null>(null);
   const [fast, setFast] = useState(career.role !== 'starter');
-  const [summary, setSummary] = useState<{ c: Career; s: GameSummary } | null>(null);
+  const [summary, setSummary] = useState<{ c: Career; s: GameSummary; badges: BadgeDef[]; looks: string[] } | null>(null);
   const madeRef = useRef(false);
   // Big makes this game, saved to the highlight reel once the game is recorded.
   const reelRef = useRef<Highlight[]>([]);
@@ -81,7 +84,9 @@ export function GameDay({ career, game, onFinish }: Props) {
           window.clearInterval(id);
           const res = recordGame(career, sim);
           addHighlights(res.career, reelRef.current);
-          setSummary({ c: res.career, s: res.summary });
+          const had = readBadges();
+          const badges = awardCareer(res.career);
+          setSummary({ c: res.career, s: res.summary, badges, looks: newlyUnlocked(had, readBadges()) });
           setPhase('post');
         }
       },
@@ -257,7 +262,7 @@ export function GameDay({ career, game, onFinish }: Props) {
     );
   }
 
-  if (phase === 'post' && summary) return <PostGame career={career} summary={summary.s} after={summary.c} onContinue={(c) => onFinish(c)} />;
+  if (phase === 'post' && summary) return <PostGame career={career} summary={summary.s} after={summary.c} badges={summary.badges} looks={summary.looks} onContinue={(c) => onFinish(c)} />;
 
   const header = (
     <div className="gd-head">
@@ -422,7 +427,7 @@ export function GameDay({ career, game, onFinish }: Props) {
   );
 }
 
-function PostGame({ career, summary, after: after0, onContinue }: { career: Career; summary: GameSummary; after: Career; onContinue: (c: Career) => void }) {
+function PostGame({ career, summary, after: after0, badges, looks, onContinue }: { career: Career; summary: GameSummary; after: Career; badges: BadgeDef[]; looks: string[]; onContinue: (c: Career) => void }) {
   const [after, setAfter] = useState(after0);
   const [answered, setAnswered] = useState<number | null>(null);
   const press = summary.press;
@@ -478,6 +483,23 @@ function PostGame({ career, summary, after: after0, onContinue }: { career: Care
         )}
         {advancing && <AdvanceBanner label={advancing} word={advanceWord} />}
         {!showTitle && <RecordBookCard items={book} heading={newTitle ? 'Championship day' : 'Record book'} />}
+        {badges.length > 0 && (
+          <section className="card badge-card">
+            <h2>{badges.length === 1 ? 'New badge' : `${badges.length} new badges`}</h2>
+            <ul className="badge-new">
+              {badges.map((b) => (
+                <li key={b.id} className="badge on">
+                  <BadgeIcon group={b.group} on />
+                  <div>
+                    <b>{b.name}</b>
+                    <span>{b.goal}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            {looks.length > 0 && <p className="note">Unlocked: {looks.join(', ')}. Wear {looks.length === 1 ? 'it' : 'them'} from Badges and looks on the main menu.</p>}
+          </section>
+        )}
         {savedHl.length > 0 && (
           <p className="hl-saved">
             <span aria-hidden="true">▶ </span>

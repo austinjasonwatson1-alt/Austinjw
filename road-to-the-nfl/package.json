@@ -15,6 +15,7 @@
     "sim:careers": "vite-node scripts/careerprobe.ts",
     "smoke": "node scripts/smoke.mjs",
     "balance": "vite-node scripts/balanceprobe.ts -- 1 12 0.7 | node scripts/balancesummary.mjs",
+    "balance:human": "bash scripts/human.sh 16",
     "balance:daily": "vite-node scripts/dailyprobe.ts"
   },
   "dependencies": {

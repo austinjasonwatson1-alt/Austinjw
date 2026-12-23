@@ -11,7 +11,7 @@
 // axe-core is installed) that each screen passes an automated accessibility scan.
 
 import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
 const PORT = 5207;
@@ -105,6 +105,9 @@ async function seedCareers(page) {
       S.saveCareer(c);
     };
     run(1, 4141, (c) => c.stage === 'nfl' && c.inSeason && c.role === 'starter' && c.week >= 3 && !c.pending);
+    // A finished career: retires after a couple of NFL seasons.
+    run(3, 4141, (c) => c.stage === 'nfl' && c.history.length >= 6 && !c.pending);
+    S.saveCareer(C.retire(S.loadCareer(3)));
     run(2, 77, (c) => c.stage === 'hs' && c.pending?.kind === 'camp');
   });
 }
@@ -148,11 +151,16 @@ const shot = async (page, name) => {
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
 const T0 = Date.now();
 
-for (const [tag, vp] of [
+// Desktop and phone run side by side.
+await Promise.all([
   ['desktop', { viewport: { width: 1280, height: 800 } }],
   ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }],
-]) {
-  console.log(`\n${tag}`);
+].map(async ([tag, vp]) => {
+  const ok = (msg) => console.log(`  ok   ${tag}: ${msg}`);
+  const fail = (msg) => {
+    failures.push(`${tag}: ${msg}`);
+    console.log(`  FAIL ${tag}: ${msg}`);
+  };
   const ctx = await browser.newContext(vp);
   const page = await ctx.newPage();
   const errors = [];
@@ -168,7 +176,7 @@ for (const [tag, vp] of [
 
     await seedCareers(page);
     await page.reload();
-    if ((await page.locator('.slot.used').count()) !== 2) fail('seeded careers did not show on the start screen');
+    if ((await page.locator('.slot.used').count()) !== 3) fail('seeded careers did not show on the start screen');
     else ok('saved careers listed');
 
     // High-school career opens on the camp.
@@ -264,13 +272,56 @@ for (const [tag, vp] of [
     await page.click('.ch-quit');
     await page.waitForSelector('.ch-grid');
     ok('challenges open and a daily kick plays');
+
+    // A retired career opens on the ceremony, then the summary, and only once.
+    await page.goto(URL);
+    await page.click('.slot.used .slot-go >> nth=2');
+    await page.waitForSelector('.ceremony');
+    await scan(page, 'ceremony');
+    await overflow(page, 'ceremony');
+    await page.click('.press-choices button >> nth=0');
+    await page.waitForSelector('.cer-quote');
+    for (let i = 0; i < 20 && !(await page.locator('.verdict').count()); i++) {
+      await page.locator('.press-choices button, .cer-stage button.primary').first().click();
+      await page.waitForTimeout(200);
+    }
+    await page.waitForSelector('.tr-farewell');
+    await scan(page, 'career summary');
+    await overflow(page, 'career summary');
+    await page.goto(URL);
+    await page.click('.slot.used .slot-go >> nth=2');
+    await page.waitForSelector('.verdict');
+    ok('retirement ceremony plays once, then the summary');
+
+    // Badges and looks.
+    await page.goto(URL);
+    await page.click('.menu button:has-text("Badges and looks")');
+    if (!(await page.locator('.badge.on').count())) fail('no badges after three careers');
+    await scan(page, 'badges');
+    await overflow(page, 'badges');
+    ok('badges and looks open');
+
+    // Back up everything, wipe the browser, restore from the file.
+    await page.goto(URL);
+    await page.click('text=Back up or import saves');
+    await scan(page, 'backup');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('text=Save everything to a file')]);
+    const file = await dl.path();
+    await page.evaluate(() => localStorage.clear());
+    await page.reload();
+    await page.click('text=Back up or import saves');
+    await page.setInputFiles('#importfile', { name: dl.suggestedFilename(), mimeType: 'text/plain', buffer: readFileSync(file) });
+    await page.click('.import button.primary:has-text("Import"):enabled');
+    await page.waitForSelector('text=Restored 3 careers');
+    if ((await page.locator('.slot.used').count()) !== 3) fail('the backup did not bring every career back');
+    else ok('backup file restores all three careers after a wipe');
   } catch (e) {
     fail(`${tag}: ${e.message.split('\n')[0]}`);
   }
   if (errors.length) fail(`${tag} page errors: ${[...new Set(errors)].slice(0, 4).join(' | ')}`);
   else ok('no page errors');
   await ctx.close();
-}
+}));
 
 // One practice kick in 3D (the WebGL path), forced straight down the middle.
 console.log('\n3D practice kick');

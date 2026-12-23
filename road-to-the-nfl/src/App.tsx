@@ -1,24 +1,41 @@
-import { useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { CONFIG } from './config';
 import { newCareer, seasonLabel } from './career/career';
 import { overall } from './career/progression';
-import { deleteCareer, exportCode, importCode, loadCareer, saveCareer, SLOTS } from './career/save';
+import { deleteCareer, exportCode, loadCareer, saveCareer, SLOTS } from './career/save';
+import { careerFile, everythingFile, exportAll, markBackup, parseBackup, restoreAll } from './career/backup';
+import { BADGES, readBadges } from './career/badges';
+import { warmDownloads } from './ui/saveFile';
+import { Badges } from './screens/Badges';
+import { BadgeToasts } from './ui/BadgeToast';
+import { SaveFileButton } from './ui/SaveFileButton';
 import { readLegacy, readSettings, writeSettings, type Difficulty } from './career/story';
 import type { Career } from './career/types';
 import { Practice } from './screens/Practice';
 import { Challenges } from './screens/Challenges';
 import { CareerApp } from './screens/career/CareerApp';
 
-type Screen = { name: 'start' } | { name: 'practice' } | { name: 'challenges' } | { name: 'create'; slot: number } | { name: 'career'; career: Career };
+type Screen = { name: 'start' } | { name: 'practice' } | { name: 'challenges' } | { name: 'badges' } | { name: 'create'; slot: number } | { name: 'career'; career: Career };
 
 const STAGE = { hs: 'High school', college: 'College', draft: 'Draft', nfl: 'NFL', retired: 'Retired' };
 
 export function App() {
+  return (
+    <>
+      <Screens />
+      <BadgeToasts />
+    </>
+  );
+}
+
+function Screens() {
   const [screen, setScreen] = useState<Screen>({ name: 'start' });
   const [, refresh] = useState(0);
+  useEffect(warmDownloads, []);
 
   if (screen.name === 'practice') return <Practice onExit={() => setScreen({ name: 'start' })} />;
   if (screen.name === 'challenges') return <Challenges onExit={() => setScreen({ name: 'start' })} />;
+  if (screen.name === 'badges') return <Badges onExit={() => setScreen({ name: 'start' })} />;
   if (screen.name === 'create') return <CreateKicker slot={screen.slot} onBack={() => setScreen({ name: 'start' })} onCreate={(c) => setScreen({ name: 'career', career: c })} />;
   if (screen.name === 'career') return <CareerApp initial={screen.career} onMenu={() => setScreen({ name: 'start' })} />;
 
@@ -71,6 +88,12 @@ export function App() {
             Challenges
             <small>Daily kick · Distance ladder · Head-to-head</small>
           </button>
+          <button className="ghost" onClick={() => setScreen({ name: 'badges' })}>
+            Badges and looks
+            <small>
+              {Object.keys(readBadges()).length} of {BADGES.length} badges · cleats, tees, celebrations
+            </small>
+          </button>
         </div>
         <Settings />
         <LegacyWall />
@@ -98,6 +121,9 @@ function SlotButtons({ career, onOpen, onDelete }: { career: Career; onOpen: () 
       </div>
       {manage && (
         <div className="slot-btns slot-tools">
+          <SaveFileButton filename={() => careerFile(career)} text={() => exportCode(career)} onSaved={() => markBackup(career)}>
+            Save to a file
+          </SaveFileButton>
           <CopyCode career={career} />
           <DeleteButton onDelete={onDelete} />
         </div>
@@ -206,6 +232,7 @@ function CopyCode({ career }: { career: Career }) {
   );
 }
 
+/** Back up everything, or bring a career or a whole backup in from a file or a pasted code. */
 function ImportSave({ used, onImported }: { used: number[]; onImported: () => void }) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
@@ -215,42 +242,94 @@ function ImportSave({ used, onImported }: { used: number[]; onImported: () => vo
   if (!open)
     return (
       <button className="link import-link" onClick={() => setOpen(true)}>
-        Import a save code
+        Back up or import saves
       </button>
     );
+  const parsed = code.trim() ? parseBackup(code) : null;
+  const all = parsed?.kind === 'all' ? parsed.backup : null;
+  const clash = all ? all.careers.map((c) => c.slot).filter((s) => used.includes(s)) : used.includes(slot) ? [slot] : [];
+  const change = (text: string) => {
+    setCode(text);
+    setConfirm(false);
+    setMsg('');
+  };
   const doImport = () => {
-    const c = importCode(code, slot);
-    if (!c) {
-      setMsg("That doesn't look like a save code. Copy it again from the slot's Copy save code button.");
+    if (!parsed) {
+      setMsg("That isn't a save. Pick a file saved from this game, or paste a whole save code.");
       return;
     }
-    if (used.includes(slot) && !confirm) {
+    if (clash.length && !confirm) {
       setConfirm(true);
-      setMsg(`Slot ${slot} has a career in it. Import again to replace it.`);
+      setMsg(`Slot${clash.length > 1 ? 's' : ''} ${clash.join(' and ')} already ${clash.length > 1 ? 'have careers' : 'has a career'}. Import again to replace ${clash.length > 1 ? 'them' : 'it'}.`);
       return;
     }
-    if (!saveCareer(c)) {
-      setMsg('This browser is blocking saved games, so the career cannot be stored here.');
+    const ok = parsed.kind === 'all' ? restoreAll(parsed.backup) : saveCareer({ ...parsed.career, slot });
+    if (!ok) {
+      setMsg('This browser is blocking saved games, so nothing could be stored here.');
       return;
     }
-    setMsg(`Imported ${c.kicker.name} into slot ${slot}.`);
+    // It came from a backup, so it is backed up.
+    markBackup(...(parsed.kind === 'all' ? parsed.backup.careers : [parsed.career]));
+    setMsg(parsed.kind === 'all' ? `Restored ${parsed.backup.careers.length} career${parsed.backup.careers.length === 1 ? '' : 's'}, plus badges, challenge bests and the legacy wall.` : `Imported ${parsed.career.kicker.name} into slot ${slot}.`);
     setCode('');
     setConfirm(false);
     onImported();
   };
   return (
     <div className="import card">
-      <label htmlFor="importcode">Paste a save code</label>
-      <textarea id="importcode" className="code-box" value={code} onChange={(e) => { setCode(e.target.value); setConfirm(false); }} placeholder="RTN1:..." />
-      <div className="seg">
-        {SLOTS.map((s) => (
-          <button key={s} type="button" className={slot === s ? 'on' : ''} aria-pressed={slot === s} onClick={() => { setSlot(s); setConfirm(false); }}>
-            Slot {s}
-            {used.includes(s) ? ' (used)' : ''}
-          </button>
-        ))}
+      <h2>Back up</h2>
+      <p className="note">Careers live in this browser. Clearing its data erases them, so keep a file somewhere safe.</p>
+      <div className="slot-btns">
+        <SaveFileButton
+          filename={() => everythingFile()}
+          text={exportAll}
+          onSaved={() => markBackup(...SLOTS.map(loadCareer).filter((c): c is Career => !!c))}
+          className="primary small"
+        >
+          Save everything to a file
+        </SaveFileButton>
       </div>
-      {msg && <p className="note">{msg}</p>}
+      <h2>Import</h2>
+      <label htmlFor="importfile">Choose a save file</label>
+      <input
+        id="importfile"
+        type="file"
+        accept=".txt,text/plain"
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (!f) return;
+          try {
+            change(await f.text());
+          } catch {
+            setMsg("That file couldn't be read.");
+          }
+        }}
+      />
+      <label htmlFor="importcode">Or paste a save code</label>
+      <textarea id="importcode" className="code-box" value={code} onChange={(e) => change(e.target.value)} placeholder="RTN1:..." />
+      {all ? (
+        <p className="note">
+          Full backup{all.savedAt ? ` from ${new Date(all.savedAt).toLocaleDateString()}` : ''}: {all.careers.map((c) => `${c.kicker.name} (slot ${c.slot})`).join(', ') || 'no careers'}. Each career goes back to its own slot.
+        </p>
+      ) : (
+        <>
+          {parsed?.kind === 'career' && (
+            <p className="note">
+              {parsed.career.kicker.name} · {STAGE[parsed.career.stage]} · {parsed.career.year}
+            </p>
+          )}
+          <div className="seg">
+            {SLOTS.map((s) => (
+              <button key={s} type="button" className={slot === s ? 'on' : ''} aria-pressed={slot === s} onClick={() => { setSlot(s); setConfirm(false); }}>
+                Slot {s}
+                {used.includes(s) ? ' (used)' : ''}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="note" role="status">{msg}</p>
       <div className="slot-btns">
         <button className="primary small" onClick={doImport} disabled={!code.trim()}>
           {confirm ? 'Replace and import' : 'Import'}
@@ -281,6 +360,7 @@ function Settings() {
           ))}
         </div>
       </div>
+      <p className="note settings-note">{CONFIG.difficulty[st.difficulty].blurb}</p>
       <div className="settings-row" style={{ marginTop: 8 }}>
         <span className="settings-l" id="set-gfx">Graphics</span>
         <div className="seg" role="group" aria-labelledby="set-gfx">

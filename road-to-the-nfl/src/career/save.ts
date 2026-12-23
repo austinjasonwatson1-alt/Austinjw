@@ -36,23 +36,33 @@ export function deleteCareer(slot: number) {
 }
 
 // Save codes: move a career between browsers (for example from the hosted page to an offline copy).
-const PREFIX = 'RTN1:';
+export const PREFIX = 'RTN1:';
 
-export function exportCode(c: Career): string {
-  const json = JSON.stringify(c);
-  const bytes = new TextEncoder().encode(json);
+/** Any JSON value as a prefixed base64 code. */
+export function encode(prefix: string, value: unknown): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
   let bin = '';
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return PREFIX + btoa(bin);
+  return prefix + btoa(bin);
 }
+
+/** The value inside a code, or null when it isn't one. */
+export function decode(prefix: string, code: string): unknown {
+  try {
+    const raw = code.trim();
+    if (!raw.startsWith(prefix)) return null;
+    const bin = atob(raw.slice(prefix.length).replace(/\s+/g, ''));
+    return JSON.parse(new TextDecoder().decode(Uint8Array.from(bin, (ch) => ch.charCodeAt(0))));
+  } catch {
+    return null;
+  }
+}
+
+export const exportCode = (c: Career): string => encode(PREFIX, c);
 
 export function importCode(code: string, slot: number): Career | null {
   try {
-    const raw = code.trim();
-    if (!raw.startsWith(PREFIX)) return null;
-    const bin = atob(raw.slice(PREFIX.length).replace(/\s+/g, ''));
-    const bytes = Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
-    const c = JSON.parse(new TextDecoder().decode(bytes)) as Career;
+    const c = decode(PREFIX, code) as Career | null;
     if (!c || c.v !== 1 || !c.kicker || !c.skills) return null;
     return migrateCareer({ ...c, slot });
   } catch {

@@ -6,6 +6,7 @@ import { goalPlaneY, kickSpotX, windVectorFtS, type KickSetup, type KickerRating
 import { Rng } from '../sim/rng';
 import { drawFigure, figureDepth, type Kit } from './figures';
 import { crowdMood, sceneFigures } from './cast';
+import type { CelebrationId } from '../career/cosmetics';
 
 export { crowdMood, sceneFigures, type SceneFigure } from './cast';
 export { drawMeters } from './meters';
@@ -28,6 +29,7 @@ export interface SceneView {
   ball: Vec3; // current ball position
   ballSpin: number; // radians of end-over-end rotation
   ballHeld: boolean; // still on the hold
+  look?: { cleats: string; tee: string; celebration: CelebrationId }; // your kicker's cleats, tee and celebration
   tracer: Vec3[];
   sinceContact: number | null; // seconds since the ball left the foot
   sinceLock: number | null; // seconds since the accuracy meter locked (snap + approach)
@@ -785,6 +787,9 @@ function drawTracer(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
   }
 }
 
+/** Kickoffs use a tee everywhere; high schoolers may kick field goals off one too. */
+export const usesTee = (v: SceneView): boolean => !!v.kickoff || v.setup.level === 'hs';
+
 function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
   drawTracer(ctx, cam, v);
   const p = cam.project(v.ball);
@@ -793,6 +798,12 @@ function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
   let rx: number;
   let ry: number;
   let rot = 0;
+  if (v.ballHeld && usesTee(v)) {
+    const w = Math.max(3, 0.75 * s);
+    const h = Math.max(1.5, 0.22 * s);
+    ctx.fillStyle = v.look?.tee ?? '#17181c';
+    ctx.fillRect(p.sx - w / 2, p.sy - h * 0.6, w, h);
+  }
   if (v.ballHeld) {
     rx = 0.36 * s;
     ry = 0.58 * s;

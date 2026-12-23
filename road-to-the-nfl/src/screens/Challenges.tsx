@@ -28,6 +28,8 @@ import { KickScene } from '../kick/KickScene';
 import type { KickResult } from '../kick/physics';
 import { Confetti } from '../ui/Celebrate';
 import { CountUp } from '../ui/CountUp';
+import { announce } from '../ui/BadgeToast';
+import { awardChallenges } from '../career/badges';
 
 /** The practice kicker and every saved career's kicker, with their current ratings. */
 export function challengeKickers(): ChallengeKicker[] {
@@ -289,7 +291,10 @@ function DailyRun({ kicker, onBack, onAgain }: { kicker: ChallengeKicker; onBack
         const all = [...kicks, pending];
         setKicks(all);
         setPending(null);
-        if (all.length === spots.length) setDone({ best: saveDaily(date, all) });
+        if (all.length === spots.length) {
+          setDone({ best: saveDaily(date, all) });
+          announce(awardChallenges());
+        }
       }}
       onQuit={onBack}
     />
@@ -376,10 +381,14 @@ function LadderRun({ kicker, onBack, onAgain }: { kicker: ChallengeKicker; onBac
         if (made) {
           setRung(rung + 1);
           setMade(null);
-        } else setOver({ best: saveLadder(rung, long, kicker.name) });
+        } else {
+          setOver({ best: saveLadder(rung, long, kicker.name) });
+          announce(awardChallenges());
+        }
       }}
       onQuit={() => {
         if (rung > 0) saveLadder(rung, long, kicker.name);
+        announce(awardChallenges());
         onBack();
       }}
     />

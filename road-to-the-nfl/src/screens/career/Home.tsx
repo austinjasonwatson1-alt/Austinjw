@@ -13,12 +13,14 @@ import { PointBar, TrustMeter } from './GameDay';
 import { earnMult } from '../../career/business';
 import { Next, Stat, kick, type Overlay } from './shared';
 import { RaceLine } from './Schedule';
+import { BackupCard } from './BackupCard';
 
 export function Home({ c, setC, setOverlay, goSkills }: { c: Career; setC: (c: Career) => void; setOverlay: (o: Overlay) => void; goSkills: () => void }) {
   const s = c.season;
   return (
     <div className="home-grid">
       {!c.welcomed && c.history.length === 0 && c.stage === 'hs' && <Welcome onDone={() => setC({ ...c, welcomed: true })} />}
+      <BackupCard c={c} />
       <section className="card next">
         <NextUp c={c} setC={setC} setOverlay={setOverlay} goSkills={goSkills} />
       </section>

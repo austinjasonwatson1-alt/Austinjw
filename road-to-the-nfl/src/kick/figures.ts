@@ -4,6 +4,7 @@
 import { CONFIG } from '../config';
 import type { Camera, ScreenPt } from './camera';
 import type { Vec3 } from './physics';
+import type { CelebrationId } from '../career/cosmetics';
 
 export interface Kit {
   jersey: string;
@@ -11,6 +12,7 @@ export interface Kit {
   pants: string;
   socks: string;
   helmet: string;
+  cleats?: string; // black unless the player picked something louder
 }
 
 export interface Pose {
@@ -251,7 +253,7 @@ export function holderPose(fr: Frame, t: number, sinceKick: number | null, made:
  * The kicker. Frame origin is the ball spot, facing the posts. Right-footed, soccer style.
  * k: seconds since the accuracy meter locked (null while lining up).
  */
-export function kickerPose(fr: Frame, t: number, k: number | null, result: { made: boolean } | null, sinceDecide: number | null): Pose {
+export function kickerPose(fr: Frame, t: number, k: number | null, result: { made: boolean } | null, sinceDecide: number | null, style: CelebrationId = 'pump'): Pose {
   const A = CONFIG.kickerAnim;
   const start = { u: -4.4, v: -6.2 };
   const breathe = Math.sin(t * 2) * 0.03;
@@ -355,10 +357,57 @@ export function kickerPose(fr: Frame, t: number, k: number | null, result: { mad
   if (result && sinceDecide !== null && sinceDecide > 0) {
     const r = ease(clamp01(sinceDecide / 0.35));
     if (result.made) {
-      const pump = Math.abs(Math.sin(sinceDecide * 7)) * 0.5;
-      lHand = [lerp(lHand[0], pu - 0.9, r), lerp(lHand[1], pv + 0.2, r), lerp(lHand[2], 7.4 + pump, r)];
-      rHand = [lerp(rHand[0], pu + 0.9, r), lerp(rHand[1], pv + 0.2, r), lerp(rHand[2], 7.4 + pump, r)];
-      pz += Math.max(0, Math.sin(sinceDecide * 7)) * 0.25 * r;
+      const d = sinceDecide;
+      const to = (l: [number, number, number], h: [number, number, number]) => {
+        lHand = [lerp(lHand[0], l[0], r), lerp(lHand[1], l[1], r), lerp(lHand[2], l[2], r)];
+        rHand = [lerp(rHand[0], h[0], r), lerp(rHand[1], h[1], r), lerp(rHand[2], h[2], r)];
+      };
+      if (style === 'sky') {
+        // One arm straight up, head back, the other hand on the hip.
+        to([pu - 0.95, pv + 0.1, pz + 0.35], [pu + 0.35, pv + 0.25, 8.1 + Math.sin(d * 5) * 0.12]);
+        leanV = lerp(leanV, -0.25, r);
+      } else if (style === 'airplane') {
+        // Arms out, banking left and right.
+        const bank = Math.sin(d * 3.2) * 0.9;
+        to([pu - 2.7, pv + 0.1, 4.7 + bank], [pu + 2.7, pv + 0.1, 4.7 - bank]);
+        pu += Math.sin(d * 3.2) * 0.5 * r;
+        leanV = lerp(leanV, 0.55, r);
+      } else if (style === 'flex') {
+        const squeeze = Math.max(0, Math.sin(d * 6)) * 0.25;
+        to([pu - 1.75 + squeeze, pv + 0.15, 6.3], [pu + 1.75 - squeeze, pv + 0.15, 6.3]);
+        leanV = lerp(leanV, 0.05, r);
+      } else if (style === 'bow') {
+        // Down and back up, arm swept out, over and over.
+        const dip = (1 - Math.cos(d * 2.6)) / 2;
+        to([pu - 2.2, pv - 0.3 + dip * 0.4, 3.6 + dip * 0.6], [pu + 0.1, pv + 0.8 + dip, 4.0 - dip * 1.1]);
+        leanV = lerp(leanV, 0.15 + dip * 1.5, r);
+      } else if (style === 'slide') {
+        // Down on both knees, sliding forward, arms wide.
+        const s2 = ease(clamp01(d / 0.9));
+        const go = s2 * 5;
+        pv += go;
+        pz = lerp(pz, 1.55, s2);
+        to([pu - 2.1, pv + 0.3, 5.2], [pu + 2.1, pv + 0.3, 5.2]);
+        leanV = lerp(leanV, -0.55, r);
+        return build(fr, {
+          pelvisU: pu,
+          pelvisV: pv,
+          pelvisZ: pz,
+          leanV,
+          torso: 1.95,
+          lFoot: [lerp(lU, pu - 0.55, s2), lerp(lV, pv - 1.5, s2), lerp(lZ, 0.15, s2)],
+          rFoot: [lerp(rU, pu + 0.55, s2), lerp(rV, pv - 1.5, s2), lerp(rZ, 0.15, s2)],
+          lHand,
+          rHand,
+          kneeBendL: lerp(0.4, 1.2, s2),
+          kneeBendR: lerp(kneeR, 1.2, s2),
+          width: 0.92,
+        });
+      } else {
+        const pump = Math.abs(Math.sin(d * 7)) * 0.5;
+        to([pu - 0.9, pv + 0.2, 7.4 + pump], [pu + 0.9, pv + 0.2, 7.4 + pump]);
+        pz += Math.max(0, Math.sin(d * 7)) * 0.25 * r;
+      }
     } else {
       // Hands to the helmet.
       lHand = [lerp(lHand[0], pu - 0.55, r), lerp(lHand[1], pv + 0.1, r), lerp(lHand[2], pz + 2.6, r)];
@@ -446,7 +495,7 @@ export function drawFigure(ctx: CanvasRenderingContext2D, cam: Camera, fig: Figu
     const pf = cam.project(ft);
     if (pf) {
       const fs = cam.scale(pf.depth);
-      ctx.fillStyle = '#0b0b0d';
+      ctx.fillStyle = kit.cleats ?? '#0b0b0d';
       ctx.beginPath();
       ctx.ellipse(pf.sx, pf.sy, Math.max(1.2, 0.32 * fs), Math.max(1, 0.2 * fs), 0, 0, Math.PI * 2);
       ctx.fill();

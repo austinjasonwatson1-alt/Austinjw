@@ -955,8 +955,17 @@ function collegeOffers(c: Career, rng: Rng): Offer[] {
   return out;
 }
 
+/** What NFL teams think of you: your ratings, less for an old leg or a poor couple of seasons. */
+export function marketOverall(c: Career): number {
+  const N = C().nfl;
+  const last = c.history.filter((h) => h.stage === 'nfl' && h.fga > 0).slice(-2);
+  const fga = last.reduce((a, h) => a + h.fga, 0);
+  const pct = fga >= 10 ? last.reduce((a, h) => a + h.fgm, 0) / fga : 1;
+  return overall(c.skills) - Math.max(0, c.age - N.ageDiscountFrom) * N.ageDiscountPerYear - Math.max(0, N.provenPct - pct) * 100 * N.provenPerPoint;
+}
+
 function freeAgentOffers(c: Career, rng: Rng): Offer[] {
-  const ovr = overall(c.skills) - Math.max(0, c.age - C().nfl.ageDiscountFrom) * C().nfl.ageDiscountPerYear; // teams shy away from old legs
+  const ovr = marketOverall(c);
   const n = ovr >= 80 ? 2 : ovr >= 72 ? (rng.next() < 0.6 ? 1 : 0) : rng.next() < 0.25 ? 1 : 0;
   const teams = [...NFL_TEAMS].filter((t) => t.name !== c.team?.name).sort(() => rng.next() - 0.5).slice(0, n);
   return teams.map((t, i) => {
@@ -1044,7 +1053,7 @@ export function simUnsignedWeek(c0: Career): Career {
     return c;
   }
   // Injured teams call younger legs first.
-  const ovr = overall(c.skills) - Math.max(0, c.age - C().nfl.ageDiscountFrom) * C().nfl.ageDiscountPerYear;
+  const ovr = marketOverall(c);
   const chance = C().nfl.tryoutChancePerWeek * (ovr >= 72 ? 1.2 : ovr >= 62 ? 0.8 : 0.1);
   if (rng.next() < chance) {
     const t = rng.pick(NFL_TEAMS);

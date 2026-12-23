@@ -11,6 +11,7 @@ import { describeWind, goalPlaneY, kickoffGoalLineYd, powerSpeedFrac, rate, reso
 import { buildCamera, buildReplayCamera, buildSkyCamera, drawMeters, drawOverlay, drawScene, FIREWORK_TIMES, sceneFigures, type Phase, type SceneView, type Venue } from './render';
 import { afterKick, inFlight, preKick, type BoothContext, type Caption } from './booth';
 import { applyDifficulty, readSettings, writeSettings } from '../career/story';
+import { CLEATS, colorOf, readLook, TEES } from '../career/cosmetics';
 
 /** Everything needed to play a kick again exactly as it happened. */
 export interface KickShot {
@@ -220,6 +221,7 @@ function detailText(r: KickResult, setup: KickSetup, lefty: boolean): string {
 export function KickScene(props: Props) {
   const { setup, kickerName, accent, session, seed, onResult, onAgain, mode = 'practice' } = props;
   const settings = useMemo(() => readSettings(), []);
+  const picked = useMemo(() => readLook(), []);
   // Difficulty shifts the ratings the kick uses.
   // A highlight already carries the ratings it was kicked with.
   const hl = props.highlight ?? null;
@@ -248,6 +250,7 @@ export function KickScene(props: Props) {
   const teamKit = props.teamKit ?? P.team;
   const oppKit = props.oppKit ?? P.opponent;
   const kickerNumber = props.kickerNumber ?? P.kickerNumber;
+  const look = { cleats: colorOf(CLEATS, picked.cleats, teamKit.trim), tee: colorOf(TEES, picked.tee, teamKit.trim), celebration: picked.celebration };
   // Composure decides how much of the moment's pressure reaches the meters.
   const cf = rate(kicker.composure, CONFIG.pressure.composureFactor);
   const eff = Math.min(1, (props.pressure ?? 0) * cf);
@@ -323,8 +326,8 @@ export function KickScene(props: Props) {
     if (force?.clutch) clutch = force.clutch;
   }
   const boardLines: [string, string] = props.board ?? (session ? ['FREE PRACTICE', `FG ${session.made}/${session.att} · LONG ${session.long || '-'}`] : ['ROAD TO THE NFL', `${setup.distanceYd}-YARD TRY`]);
-  const cb = useRef({ onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx, ko, aimPlane, hl, autoReplay: props.autoReplay ?? true });
-  cb.current = { onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx, ko, aimPlane, hl, autoReplay: props.autoReplay ?? true };
+  const cb = useRef({ onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx, ko, aimPlane, hl, autoReplay: props.autoReplay ?? true, look });
+  cb.current = { onResult, onAgain, onNewSpot, onExit, setup, kicker, mode, eff, speedMult, teamKit, oppKit, kickerNumber, clutch, isRecord, boardLines, home, venue, boothCtx, ko, aimPlane, hl, autoReplay: props.autoReplay ?? true, look };
   const shotRef = useRef<KickShot | null>(null);
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
@@ -773,6 +776,7 @@ export function KickScene(props: Props) {
         ball,
         ballSpin: spin,
         ballHeld: held,
+        look: cb.current.look,
         tracer,
         sinceContact: s.contactAt === null ? null : t - s.contactAt,
         sinceLock: s.lockAt === null ? null : t - s.lockAt,

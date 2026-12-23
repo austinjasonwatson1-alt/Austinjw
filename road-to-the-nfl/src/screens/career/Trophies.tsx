@@ -5,6 +5,8 @@ import { KIND_LABEL, tidy } from '../../career/timeline';
 import type { Career, Highlight, TimelineEvent } from '../../career/types';
 import { Trophy } from '../../ui/Celebrate';
 import { STAGE_LABEL } from './shared';
+import { classYear, isHallOfFamer, jerseyHonors } from '../../career/ceremony';
+import { Bust, JerseyBanner } from './Ceremony';
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const titleLevel = (t: string): 'hs' | 'college' | 'nfl' => (/Super Bowl/.test(t) ? 'nfl' : /National/.test(t) ? 'college' : 'hs');
@@ -46,6 +48,8 @@ export function Trophies({ c, onWatch }: { c: Career; onWatch: (h: Highlight) =>
   const honors = honorCounts(c);
   const records = recordsSet(c);
   const hl = reel(c);
+  const jerseys = c.stage === 'retired' ? jerseyHonors(c) : [];
+  const hof = isHallOfFamer(c.summary?.verdict);
   const lines = [...c.history, ...(c.inSeason && c.season ? [c.season] : [])];
   const tot = { fgm: lines.reduce((a, h) => a + h.fgm, 0), fga: lines.reduce((a, h) => a + h.fga, 0), points: lines.reduce((a, h) => a + h.points, 0) };
   return (
@@ -58,6 +62,15 @@ export function Trophies({ c, onWatch }: { c: Career; onWatch: (h: Highlight) =>
           </span>
         </h2>
         <div className="tr-shelf">
+          {hof && (
+            <figure className="tr-trophy tr-bust">
+              <Bust name={c.kicker.name} year={classYear(c)} size={84} />
+              <figcaption>
+                <b>Hall of Fame</b>
+                <span>Class of {classYear(c)}</span>
+              </figcaption>
+            </figure>
+          )}
           {titles.map((t, i) => (
             <figure key={i} className="tr-trophy">
               <Trophy level={t.level} size={84} />
@@ -79,6 +92,13 @@ export function Trophies({ c, onWatch }: { c: Career; onWatch: (h: Highlight) =>
             </figure>
           )}
         </div>
+        {jerseys.length > 0 && (
+          <div className="tr-shelf tr-rafters">
+            {jerseys.map((j) => (
+              <JerseyBanner key={j.team} j={j} number={c.kicker.number} name={c.kicker.name} />
+            ))}
+          </div>
+        )}
         {honors.length > 0 && (
           <div className="award-row tr-honors">
             {honors.map((h) => (

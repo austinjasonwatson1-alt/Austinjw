@@ -77,7 +77,7 @@ export function Schedule({ c }: { c: Career }) {
           {rows.length === 0 ? (
             <p className="note">No standings while unsigned.</p>
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap" tabIndex={0} role="group" aria-label="Table, scrolls sideways">
               <table className="tbl standings">
                 <thead>
                   <tr>

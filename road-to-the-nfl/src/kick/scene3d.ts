@@ -11,7 +11,7 @@ import { Rng } from '../sim/rng';
 import type { Camera } from './camera';
 import type { Kit, Pose } from './figures';
 import { goalPlaneY, kickSpotX, windVectorFtS, type Vec3 } from './physics';
-import { crowdMood, type SceneFigure, type SceneView } from './render';
+import { crowdMood, usesTee, type SceneFigure, type SceneView } from './render';
 
 const V = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -127,7 +127,7 @@ class Rig {
       P[`shin${s}`].material = mat(k.socks);
       limb(P[`shin${s}`], knee, foot.clone().setZ(foot.z + 0.2), 0.24 * b);
       const f = P[`foot${s}`];
-      f.material = mat('#0c0c0e');
+      f.material = mat(k.cleats ?? '#0c0c0e');
       f.position.copy(foot).setZ(foot.z + 0.15);
       f.scale.set(0.36, 0.85, 0.3);
     }
@@ -364,6 +364,7 @@ export class Scene3D {
   private rigs = new Map<string, Rig>();
   private ball: THREE.Mesh;
   private ballShadow: THREE.Mesh;
+  private tee = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.16), mat('#17181c'));
   private los: THREE.Mesh;
   private flags: THREE.Mesh[] = [];
   private flagTops: THREE.Vector3[] = [];
@@ -412,7 +413,7 @@ export class Scene3D {
     this.ball.castShadow = true;
     this.ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.75, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     this.los = new THREE.Mesh(new THREE.PlaneGeometry(160, 0.8), new THREE.MeshBasicMaterial({ color: 0x3c8cff, transparent: true, opacity: 0.85, depthWrite: false }));
-    this.scene.add(this.ball, this.ballShadow, this.los);
+    this.scene.add(this.ball, this.ballShadow, this.los, this.tee);
   }
 
   attach(parent: HTMLElement) {
@@ -840,8 +841,14 @@ export class Scene3D {
 
     // Ball
     const b = this.ball;
+    // The tee stays where the ball was kicked from.
+    this.tee.visible = usesTee(v);
+    if (this.tee.visible) {
+      this.tee.material = mat(v.look?.tee ?? '#17181c');
+      this.tee.position.set(kickSpotX(v.setup.level, v.setup.hash), 0, 0.08);
+    }
     if (v.ballHeld) {
-      b.position.set(v.ball.x, v.ball.y, 0.58);
+      b.position.set(v.ball.x, v.ball.y, usesTee(v) ? 0.72 : 0.58);
       const wob = v.snapT !== null ? Math.sin(v.snapT * 38) * 0.9 * Math.max(0, 1 - v.snapT) : 0;
       b.rotation.set(Math.PI / 2 - 0.15, 0, wob);
     } else {

@@ -5,6 +5,7 @@ import { CONFIG, type LevelKey } from '../config';
 import { Rng } from '../sim/rng';
 import { AFC, COLLEGES, FIRST, LAST, MASCOTS, NFL_TEAMS, TOWNS } from './data';
 import { autoMakeProb, evenSkills, overall, stageLevel } from './progression';
+import { readSettings } from './story';
 import type { Career, KickLog } from './types';
 
 export interface LeagueKicker {
@@ -126,6 +127,9 @@ export function syncMyTeam(c: Career, lg: League) {
 export function advanceLeague(c: Career, lg: League, rng: Rng, myKicks: KickLog[], rivalKicks: KickLog[]) {
   const L = CONFIG.career.league;
   const lvl = lg.level;
+  // Difficulty changes how good the competition is, not just your meters.
+  const edge = CONFIG.difficulty[readSettings().difficulty].league;
+  const scale = Math.min(0.995, L.makeScale[lvl] * (1 + edge * 0.006));
   const xpDist = CONFIG.levels[lvl].xpDistanceYd;
   const tally = (k: LeagueKicker, kicks: KickLog[]) => {
     for (const x of kicks) {
@@ -152,12 +156,12 @@ export function advanceLeague(c: Career, lg: League, rng: Rng, myKicks: KickLog[
       if (c.role === 'backup') tally(k, rivalKicks);
       continue;
     }
-    const s = evenSkills(k.overall);
+    const s = evenSkills(Math.max(40, Math.min(99, k.overall + edge)));
     const n = Math.min(6, poisson(rng, L.fgaPerGame[lvl]));
     for (let i = 0; i < n; i++) {
       const d = Math.round(19 + (L.maxTry[lvl] - 19) * Math.pow(rng.next(), 1.1));
       k.fga++;
-      if (rng.next() < autoMakeProb(s, d, 'clear', 5, 0.15) * L.makeScale[lvl]) {
+      if (rng.next() < autoMakeProb(s, d, 'clear', 5, 0.15) * scale) {
         k.fgm++;
         k.long = Math.max(k.long, d);
       }
@@ -176,7 +180,7 @@ export const points = (k: LeagueKicker) => k.fgm * 3 + k.xpm;
 /** What award voters see: makes weighted by accuracy, with a little credit for a big leg. */
 export function awardScore(k: LeagueKicker, level: LevelKey): number {
   const min = CONFIG.career.league.minAttempts[level];
-  const s = k.fgm * 3 * Math.pow(pct(k), 1.5) + Math.max(0, k.long - 45) * 0.6;
+  const s = k.fgm * 3 * Math.pow(pct(k), CONFIG.career.league.voterAccuracy) + Math.max(0, k.long - 45) * 0.6;
   return k.fga >= min ? s : s * 0.3;
 }
 

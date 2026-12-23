@@ -182,6 +182,12 @@ export interface Career {
   nemesis?: Nemesis | null;
   timeline?: TimelineEvent[];
   highlights?: Highlight[];
+  ceremony?: CeremonyLog; // how the retirement ceremony went (missing until it has been seen)
+}
+
+export interface CeremonyLog {
+  farewell: string | null; // what you said at the last press conference
+  presenter: string | null; // who presented you in Canton
 }
 
 export type TimelineKind = 'start' | 'debut' | 'firstFg' | 'clutch' | 'record' | 'milestone' | 'title' | 'honor' | 'move' | 'draft' | 'contract' | 'cut' | 'retire';

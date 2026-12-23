@@ -6,7 +6,17 @@ import type { Career, Highlight } from '../../career/types';
 import { KickScene } from '../../kick/KickScene';
 import { ScoreBug } from './ScoreBug';
 
-export function HighlightPlayer({ c, h, onBack }: { c: Career; h: Highlight; onBack: () => void }) {
+interface Props {
+  c: Career;
+  h: Highlight;
+  onBack: () => void;
+  /** Playing as part of the career film: the banner text, the button at the end and a way out. */
+  film?: string;
+  continueLabel?: string;
+  onSkip?: () => void;
+}
+
+export function HighlightPlayer({ c, h, onBack, film, continueLabel, onSkip }: Props) {
   const [take, setTake] = useState(0);
   const s = h.scene;
   return (
@@ -33,20 +43,21 @@ export function HighlightPlayer({ c, h, onBack }: { c: Career; h: Highlight; onB
         board={s.board}
         endzone={s.endzone}
         weatherLabel={s.weatherLabel}
-        continueLabel="Back to the trophy room"
+        continueLabel={continueLabel ?? 'Back to the trophy room'}
+        autoReplay={!film}
         bug={<ScoreBug us={s.team} them={s.opp} usScore={s.bug.us} themScore={s.bug.them} q={s.bug.q} clock={s.bug.clock} home={s.home} />}
         onResult={() => {}}
         onAgain={onBack}
       />
       <div className="hl-banner" aria-hidden="true">
-        <span className="rec-dot" /> Highlight · {h.year}
+        <span className="rec-dot" /> {film ?? 'Highlight'} · {h.year}
       </div>
       <div className="hl-controls">
         <button className="ghost small" onClick={() => setTake((t) => t + 1)}>
           ↺ Watch again
         </button>
-        <button className="ghost small" onClick={onBack}>
-          ✕ Close
+        <button className="ghost small" onClick={onSkip ?? onBack}>
+          {film ? 'Skip the film' : '✕ Close'}
         </button>
       </div>
     </div>

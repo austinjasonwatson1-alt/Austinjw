@@ -57,7 +57,27 @@ from the Actions tab) publishes it to GitHub Pages. That makes the game public, 
 
 `npm run build:page -- road-to-the-nfl.html` packs the whole game, fonts included, into one HTML file that needs no
 internet. Double-click it to play in Chrome, Safari or Firefox. Careers save in that browser. To move a career between
-the hosted page and the offline file, use **Copy save code** on its slot, then **Import a save code** on the other side.
+the hosted page and the offline file, use **Back up or import saves** on the start screen: save everything to a file on one side, choose that file on the other.
+
+## Back up your careers
+
+Careers live in one browser. Clearing its data erases them.
+
+- **Back up or import saves** (start screen) saves every career, badge, challenge best and the legacy wall to one text file, and restores from it. Badges and bests are merged, never lowered.
+- **Manage** on a slot saves just that career to a file, or copies it as a code.
+- The game reminds you after a title, on reaching the NFL, at retirement, and every three seasons.
+
+## Badges and looks
+
+49 badges count across every career and the challenges (`src/career/badges.ts`). Some unlock cleats, kicking tees and
+celebrations (`src/career/cosmetics.ts`). Looks never change a kick. The tee shows on kickoffs and high school field goals.
+Weather and situation badges are read from the current season's games.
+
+## Retirement
+
+A finished career opens on a farewell press conference, a film of its best saved kicks, and jersey retirements where they
+were earned. Hall of Famers also get induction night: a presenter, the gold jacket, a speech built from the career, and a
+bust in the Trophy room. It plays once; the summary has a button to watch it again.
 
 ## Controls
 
@@ -185,6 +205,19 @@ Since these careers max every skill, they show the ceiling. The latest check, 48
 | Hall of Fame | 100% first ballot | 23% first ballot, 60% Hall of Famer, 17% finalist |
 
 \* The earlier check took the first college offer; the probe now picks the biggest program, as most players would.
+
+## Difficulty check
+
+`npm run balance:human` plays careers with modeled people (casual, average, sharp) who stop the meters a little off and
+misjudge the wind, on each difficulty, and prints how the careers turn out. About a minute on 4 cores. The timing errors
+in `scripts/human.ts` are estimates, not measurements of real players.
+With 16 careers per cell, Hall of Fame careers came out at:
+
+| Player | Easy | Normal | Hard |
+|---|---|---|---|
+| Casual | 0% | 0% | 0% |
+| Average | 100% | 56% | 0% |
+| Sharp | 100% | 100% | 38% |
 
 ## Smoke test
 
