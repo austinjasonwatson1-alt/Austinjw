@@ -427,6 +427,7 @@ export class Scene3D {
   private ballShadow: THREE.Mesh;
   private tee = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.75, 0.16), mat('#17181c'));
   private los: THREE.Mesh;
+  private firstDown: THREE.Mesh;
   private flags: THREE.Mesh[] = [];
   private flagTops: THREE.Vector3[] = [];
   private flashes: THREE.Points | null = null;
@@ -474,7 +475,9 @@ export class Scene3D {
     this.ball.castShadow = true;
     this.ballShadow = new THREE.Mesh(new THREE.CircleGeometry(0.75, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false }));
     this.los = new THREE.Mesh(new THREE.PlaneGeometry(160, 0.8), new THREE.MeshBasicMaterial({ color: 0x3c8cff, transparent: true, opacity: 0.85, depthWrite: false }));
-    this.scene.add(this.ball, this.ballShadow, this.los, this.tee);
+    this.firstDown = new THREE.Mesh(new THREE.PlaneGeometry(160, 0.8), new THREE.MeshBasicMaterial({ color: 0xffd640, transparent: true, opacity: 0.9, depthWrite: false }));
+    this.firstDown.visible = false;
+    this.scene.add(this.ball, this.ballShadow, this.los, this.firstDown, this.tee);
   }
 
   attach(parent: HTMLElement) {
@@ -874,8 +877,8 @@ export class Scene3D {
     this.cam.updateProjectionMatrix();
 
     // Key light with shadows around the action
-    const x0 = kickSpotX(v.setup.level, v.setup.hash);
-    const focusY = v.kickoff ? 30 : 12;
+    const x0 = v.run ? v.run.focus.x : kickSpotX(v.setup.level, v.setup.hash);
+    const focusY = v.run ? v.run.focus.y + 14 : v.kickoff ? 30 : 12;
     this.sun.target.position.set(x0, focusY, 0);
     // Keep the key light behind the camera: it swings around for the celebration shot.
     this.sun.position.set(x0 - 150, focusY + (v.front ? 190 : -190), v.front ? 210 : 300);
@@ -885,7 +888,9 @@ export class Scene3D {
     // Line of scrimmage (field goals) or the ten-yard line (onside kicks)
     const lm = this.los.material as THREE.MeshBasicMaterial;
     this.los.visible = !v.kickoff || v.kickoff.onside;
-    this.los.position.set(0, v.kickoff ? 30 : CONFIG.field.snapDepthYd * 3, 0.04);
+    this.los.position.set(0, v.run ? 0 : v.kickoff ? 30 : CONFIG.field.snapDepthYd * 3, 0.04);
+    this.firstDown.visible = !!v.run && v.run.firstDownY !== null;
+    if (v.run?.firstDownY) this.firstDown.position.set(0, v.run.firstDownY, 0.05);
     lm.color.set(v.kickoff ? 0xffdf6b : 0x3c8cff);
 
     // Players
@@ -898,7 +903,7 @@ export class Scene3D {
         this.scene.add(rig.group);
       }
       rig.group.visible = true;
-      rig.update(f, !!v.front);
+      rig.update(f, !!v.front || !!f.close);
       used.add(f.id);
     }
     for (const [id, rig] of this.rigs) if (!used.has(id)) rig.group.visible = false;
@@ -911,7 +916,10 @@ export class Scene3D {
       this.tee.material = mat(v.look?.tee ?? '#17181c');
       this.tee.position.set(kickSpotX(v.setup.level, v.setup.hash), 0, 0.08);
     }
-    if (v.ballHeld) {
+    if (v.run) {
+      b.position.set(v.ball.x, v.ball.y, v.ball.z);
+      b.rotation.set(v.ballSpin, 0, v.run.ballYaw);
+    } else if (v.ballHeld) {
       b.position.set(v.ball.x, v.ball.y, usesTee(v) ? 0.72 : 0.58);
       const wob = v.snapT !== null ? Math.sin(v.snapT * 38) * 0.9 * Math.max(0, 1 - v.snapT) : 0;
       b.rotation.set(Math.PI / 2 - 0.15, 0, wob);
@@ -920,7 +928,7 @@ export class Scene3D {
       b.rotation.set(Math.PI / 2 + v.ballSpin, 0, 0);
     }
     this.ballShadow.position.set(v.ball.x, v.ball.y, 0.05);
-    (this.ballShadow.material as THREE.MeshBasicMaterial).opacity = v.ballHeld ? 0 : Math.max(0.08, 0.4 - v.ball.z / 120);
+    (this.ballShadow.material as THREE.MeshBasicMaterial).opacity = v.ballHeld || (v.run && !v.run.ballLoose) ? 0 : Math.max(0.08, 0.4 - v.ball.z / 120);
 
     // Flags blow with the wind (and wander in a swirling stadium)
     const mph = v.setup.windMph;

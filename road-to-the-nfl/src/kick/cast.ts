@@ -7,7 +7,7 @@ import { goalPlaneY, kickSpotX } from './physics';
 import { at, celebratePose, frame, holderPose, kickerPose, mirrorFrame, mirrorPose, linemanPose, rusherPose, runPose, type Figure } from './figures';
 import type { SceneView } from './render';
 
-export type SceneFigure = Figure & { id: string };
+export type SceneFigure = Figure & { id: string; close?: boolean }; // close: near the lens, draw the fine detail
 
 /** Feet covered by a sprinter t seconds after starting: accelerates to about 27 ft/s. */
 function runDistance(t: number): number {
@@ -22,6 +22,7 @@ function runDistance(t: number): number {
  * they are jumping. Shared by the 2D and 3D crowds.
  */
 export function crowdMood(v: SceneView): { stand: number; bounce: number } {
+  if (v.run) return v.run.mood;
   const home = v.home ?? true;
   const long = Math.max(0, Math.min(1, (v.setup.distanceYd - 45) / 15));
   let stand = Math.min(1, v.pressure * 0.75 + long * 0.45);
@@ -48,6 +49,7 @@ export function crowdMood(v: SceneView): { stand: number; bounce: number } {
 
 /** Every player in the scene this frame, with poses. Shared by the 2D and 3D renderers. */
 export function sceneFigures(v: SceneView): SceneFigure[] {
+  if (v.run) return v.run.figs;
   const planeY = goalPlaneY(v.setup.distanceYd);
   const x0 = kickSpotX(v.setup.level, v.setup.hash);
   const los = CONFIG.field.snapDepthYd * 3;

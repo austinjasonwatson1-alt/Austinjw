@@ -59,9 +59,9 @@ export function at(fr: Frame, u: number, v: number, z: number): Vec3 {
   return { x: fr.origin.x + fr.r.x * u + fr.f.x * v, y: fr.origin.y + fr.r.y * u + fr.f.y * v, z: fr.origin.z + z };
 }
 
-const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
-const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+export const clamp01 = (t: number) => Math.max(0, Math.min(1, t));
+export const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) });
 
 /** Knee between hip and foot, pushed forward (bent). */
@@ -70,7 +70,7 @@ function knee(fr: Frame, hip: Vec3, foot: Vec3, bend: number): Vec3 {
   return { x: m.x + fr.f.x * bend, y: m.y + fr.f.y * bend, z: m.z + bend * 0.25 };
 }
 
-interface Body {
+export interface Body {
   pelvisU: number;
   pelvisV: number;
   pelvisZ: number;
@@ -85,7 +85,7 @@ interface Body {
   width: number;
 }
 
-function build(fr: Frame, b: Body): Pose {
+export function build(fr: Frame, b: Body): Pose {
   const hipW = 0.42 * b.width;
   const shW = 0.95 * b.width;
   const lHip = at(fr, b.pelvisU - hipW, b.pelvisV, b.pelvisZ);

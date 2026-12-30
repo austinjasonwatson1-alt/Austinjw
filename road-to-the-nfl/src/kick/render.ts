@@ -4,7 +4,7 @@ import { CONFIG } from '../config';
 import { Camera, type ScreenPt } from './camera';
 import { goalPlaneY, kickSpotX, windVectorFtS, type KickSetup, type KickerRatings, type Vec3 } from './physics';
 import { Rng } from '../sim/rng';
-import { drawFigure, figureDepth, type Kit } from './figures';
+import { drawFigure, figureDepth, type Figure, type Kit } from './figures';
 import { crowdMood, sceneFigures } from './cast';
 import type { CelebrationId } from '../career/cosmetics';
 
@@ -53,6 +53,15 @@ export interface SceneView {
   snapT: number | null; // seconds into a bad snap (the ball wobbles)
   replay: boolean; // end-zone replay camera
   front?: boolean; // celebration camera: in front of the kicker, looking back at him
+  /** The running back game: its own players, ball and focus on the same field. */
+  run?: {
+    figs: (Figure & { id: string; close?: boolean })[];
+    focus: { x: number; y: number };
+    firstDownY: number | null; // feet downfield, null on goal to go
+    ballYaw: number;
+    ballLoose: boolean; // on the ground or in the air: draw its shadow
+    mood: { stand: number; bounce: number };
+  };
   kickoff: { targetY: number; onside: boolean } | null; // kickoff mode: aim at a spot on the ground (feet downfield)
   powerBand: [number, number] | null; // target zone on the power meter (onside kicks)
   lookBoost: number; // camera tilt-up to follow the ball, ft
@@ -401,11 +410,12 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   }
 
   // Broadcast line-of-scrimmage graphic (field goals) or the ten-yard line an onside kick must reach
-  const los = CONFIG.field.snapDepthYd * 3;
+  const los = v.run ? 0 : CONFIG.field.snapDepthYd * 3;
+  if (v.run && v.run.firstDownY !== null) fillPoly(ctx, quad(cam, -half, half, v.run.firstDownY - 0.35, v.run.firstDownY + 0.35, 0.02), 'rgba(255,214,64,0.9)');
   if (!v.kickoff) fillPoly(ctx, quad(cam, -half, half, los - 0.35, los + 0.35, 0.02), 'rgba(60,140,255,0.85)');
   else if (v.kickoff.onside) fillPoly(ctx, quad(cam, -half, half, 30 - 0.4, 30 + 0.4, 0.02), 'rgba(255,223,107,0.9)');
 
-  if (!v.front) drawAimGuide(ctx, cam, v);
+  if (!v.front && !v.run) drawAimGuide(ctx, cam, v);
 
   // Ball shadow
   if (!v.ballHeld) {
@@ -440,7 +450,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   items.sort((a, b) => b.depth - a.depth);
   for (const it of items) it.draw();
 
-  if (!v.front) drawReticle(ctx, cam, v);
+  if (!v.front && !v.run) drawReticle(ctx, cam, v);
 
   drawPost(ctx, w, h, v);
 }
@@ -535,9 +545,9 @@ function drawPost(ctx: CanvasRenderingContext2D, w: number, h: number, v: SceneV
 export function drawOverlay(ctx: CanvasRenderingContext2D, cam: Camera, w: number, h: number, v: SceneView) {
   ctx.clearRect(0, 0, w, h);
   if (v.celebrateT !== null) drawFireworks(ctx, w, h, v);
-  if (!v.replay && !v.front) drawAimGuide(ctx, cam, v);
+  if (!v.replay && !v.front && !v.run) drawAimGuide(ctx, cam, v);
   drawTracer(ctx, cam, v);
-  if (!v.replay && !v.front) drawReticle(ctx, cam, v);
+  if (!v.replay && !v.front && !v.run) drawReticle(ctx, cam, v);
   if (!v.venue?.dome) drawWeather(ctx, w, h, v);
   drawPost(ctx, w, h, v);
 }
@@ -792,7 +802,7 @@ function drawTracer(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
 }
 
 /** Kickoffs use a tee everywhere; high schoolers may kick field goals off one too. */
-export const usesTee = (v: SceneView): boolean => !!v.kickoff || v.setup.level === 'hs';
+export const usesTee = (v: SceneView): boolean => !v.run && (!!v.kickoff || v.setup.level === 'hs');
 
 function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
   drawTracer(ctx, cam, v);

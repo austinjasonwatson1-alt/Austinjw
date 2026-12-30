@@ -11,9 +11,11 @@
     "typecheck": "tsc --noEmit",
     "probe": "vite-node scripts/probe.ts",
     "build:page": "node scripts/build-page.mjs",
+    "build:page:rb": "RTN_PAGE=running-back.html node scripts/build-page.mjs",
     "sim:games": "vite-node scripts/simprobe.ts",
     "sim:careers": "vite-node scripts/careerprobe.ts",
     "smoke": "node scripts/smoke.mjs",
+    "smoke:rb": "node scripts/rbsmoke.mjs",
     "balance": "vite-node scripts/balanceprobe.ts -- 1 12 0.7 | node scripts/balancesummary.mjs",
     "balance:human": "bash scripts/human.sh 16",
     "balance:daily": "vite-node scripts/dailyprobe.ts"

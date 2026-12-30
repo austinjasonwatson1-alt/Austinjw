@@ -5,6 +5,8 @@ import { readdirSync } from 'node:fs';
 // RTN_SINGLE=1 (the one-file page build) keeps everything in a single script, the 3D scene included,
 // and leaves out the offline worker (a page opened as a file can't use one).
 const single = !!process.env.RTN_SINGLE;
+// RTN_PAGE picks the page to build: index.html (the kicker) or running-back.html.
+const page = process.env.RTN_PAGE ?? 'index.html';
 
 /** Writes sw.js: caches every built file on install, then serves from the cache, refreshing it online. */
 function offlineWorker(): Plugin {
@@ -51,6 +53,6 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 900,
     copyPublicDir: !single,
-    rollupOptions: { output: single ? { inlineDynamicImports: true } : {} },
+    rollupOptions: { input: page, output: single ? { inlineDynamicImports: true } : {} },
   },
 });

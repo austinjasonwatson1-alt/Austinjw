@@ -16,6 +16,31 @@ npm run sim:games              # average scores and kicks per game at each level
 npm run sim:careers            # plays 8 simulated careers and prints how they went
 ```
 
+## Running back version
+
+A second game in the same project: `running-back.html` (dev server: `/running-back.html`), code in `src/rb/`. It shares the
+field, players, stadiums, sound and team data with the kicker, and keeps its own saves (`rb.career.N`).
+
+- **The carry** (`run.ts`): a seeded simulation of all 22 players, 60 steps a second. You pick a play, snap it, and steer.
+  Arrow keys or WASD steer, up bursts, down waits for a block, Space jukes, Z spins, X trucks. On a phone, drag to steer.
+- **The game** (`game.ts`): drives, downs and clock. Key carries come to you (or every carry, in settings); the rest are simmed.
+- **The career** (`career.ts`): two high school seasons, recruiting, college with the transfer portal, the draft, contracts,
+  injuries and wear, awards, record books, aging and the Hall of Fame.
+- Numbers to tune are in `tune.ts`.
+
+```
+npm run build:page:rb -- out.html           # the one-file page
+npm run smoke:rb                            # browser check, desktop and phone (--shots saves pictures)
+npx vite-node scripts/rbprobe.ts            # how single runs come out
+npx vite-node scripts/rbgames.ts            # whole games
+npx vite-node scripts/rbcareers.ts -- 3 0   # whole careers
+```
+
+## Celebration camera
+
+After a clutch kick, a record or a make from 50 or more, the camera cuts to the front while teammates run in. On any other
+make, press C or the Celebrate button. Space skips it. Settings are in `CONFIG.presentation.celebrationCam`.
+
 ## Graphics
 
 The kick scene is real 3D (three.js): a lit stadium bowl with a crowd, a painted field, 3D players and shadows, a
