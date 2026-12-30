@@ -9,6 +9,8 @@ import { evenSkills } from '../src/career/progression';
 import { exportCode, loadCareer, saveCareer } from '../src/career/save';
 import type { Career, SchedGame, SeasonLine } from '../src/career/types';
 import { kickerPose, frame } from '../src/kick/figures';
+import { sceneFigures } from '../src/kick/cast';
+import { buildCelebrationCamera, type SceneView } from '../src/kick/render';
 
 const store = new Map<string, string>();
 (globalThis as unknown as { localStorage: Storage }).localStorage = {
@@ -141,6 +143,7 @@ describe('looks', () => {
     for (const s of CELEBRATIONS) for (let t = 0; t < 6; t += 0.1) {
       const p = kickerPose(fr, t, 3 + t, { made: true }, t, s.id);
       for (const v of Object.values(p)) {
+        if (!v) continue;
         expect(Number.isFinite(v.x + v.y + v.z)).toBe(true);
         expect(v.z).toBeGreaterThan(-0.3);
         expect(v.z).toBeLessThan(10);
@@ -191,5 +194,25 @@ describe('difficulty and the job market', () => {
     const c: Career = { ...fresh(), stage: 'nfl', history: [line({}), line({})] };
     const bad: Career = { ...c, history: [line({ fgm: 20 }), line({ fgm: 20 })] };
     expect(marketOverall(bad)).toBeLessThan(marketOverall(c) - 10);
+  });
+});
+
+describe('celebration camera', () => {
+  it('keeps teammates out of the way: nobody stands between the lens and the kicker', () => {
+    const setup = { level: 'nfl' as const, distanceYd: 52, hash: 'L' as const, windMph: 0, windToDeg: 0, weather: 'clear' as const };
+    const kit = { jersey: '#222222', trim: '#ffffff', pants: '#cccccc', socks: '#222222', helmet: '#222222' };
+    for (const c of CELEBRATIONS) for (let t = 0; t < 4.4; t += 0.2) {
+      const view = { setup, time: t, phase: 'result', sinceLock: 5 + t, sinceContact: 4 + t, sinceDecide: t, made: true, front: true, celebrateT: null, kickoff: null, teamKit: kit, oppKit: kit, kickerName: 'A W', kickerNumber: '3', leftFoot: false, look: { cleats: '#fff', tee: '#fff', celebration: c.id } } as unknown as SceneView;
+      const figs = sceneFigures(view);
+      const mid = (f: (typeof figs)[number]) => ({ x: (f.pose.lHip.x + f.pose.rHip.x) / 2, y: (f.pose.lHip.y + f.pose.rHip.y) / 2, z: 0 });
+      const who = mid(figs[figs.length - 1]);
+      const cam = buildCelebrationCamera(1280, 800, setup, who, t / 4.4, false);
+      const depth = cam.toCam(who).y;
+      for (const f of figs.slice(0, -1)) {
+        const p = cam.toCam(mid(f));
+        // In front of him and close to the middle of the picture would block the shot.
+        if (p.y > 0.6 && p.y < depth - 0.5) expect(Math.abs(p.x / p.y)).toBeGreaterThan(0.1);
+      }
+    }
   });
 });

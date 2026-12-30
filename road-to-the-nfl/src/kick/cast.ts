@@ -65,7 +65,8 @@ export function sceneFigures(v: SceneView): SceneFigure[] {
   // In a big moment they sprint back and mob the kicker.
   const nums = ['72', '65', '58', '61', '76', '68', '79', '88', '85', '84', '47'];
   const spot0 = frame({ x: x0, y: 0, z: 0 }, dir);
-  const mobCenter = at(spot0, -0.35, 1.4, 0);
+  const slides = v.look?.celebration === 'slide';
+  const mobCenter = at(spot0, -0.35, v.front && slides ? 6.4 : 1.4, 0);
   const protect: { u: number; v: number; bulk: number }[] = [];
   for (let k = -4; k <= 4; k++) protect.push({ u: k * 3.05, v: -1.3 - (Math.abs(k) === 4 ? 0.6 : 0), bulk: Math.abs(k) <= 3 ? 1.18 : 1.0 });
   protect.push({ u: -15.5, v: -3.3, bulk: 1 }, { u: 15.5, v: -3.3, bulk: 1 });
@@ -102,6 +103,24 @@ export function sceneFigures(v: SceneView): SceneFigure[] {
   } else {
     protect.forEach((pl, i) => {
       const fr = lineFrame(pl.u, pl.v, 1);
+      if (v.front) {
+        // Celebration camera: they come in from both sides and pile up behind him, never in front of the lens.
+        const ct = v.sinceDecide ?? 0;
+        const side = i % 2 ? 1 : -1;
+        const row = Math.floor(i / 2);
+        const prog = Math.max(0, Math.min(1, (ct - 0.35 - row * 0.12) / 1.25));
+        const e = prog * prog * (3 - 2 * prog);
+        const ang = side * (0.3 + row * 0.23);
+        const rad = 6 + (row % 2) * 2.4;
+        const c = frame(mobCenter, dir);
+        const from = at(c, side * (17 + row * 2.5), -1 - row * 0.8, 0);
+        const to = at(c, Math.sin(ang) * rad, -Math.cos(ang) * rad, 0);
+        const pos = { x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, z: 0 };
+        const face = { x: mobCenter.x - pos.x, y: mobCenter.y - pos.y || 0.01 };
+        const pose = prog < 0.85 ? runPose(frame(pos, face), pl.bulk, ct * 2.6 + i * 0.3, 1) : celebratePose(frame(pos, face), pl.bulk, v.time, i, (prog - 0.85) / 0.15);
+        addFig({ pose, kit: P.team, facing: 'toward', number: nums[i], bulk: pl.bulk });
+        return;
+      }
       if (v.celebrateT !== null) {
         const ct = v.celebrateT;
         const prog = Math.max(0, Math.min(1, (ct - 0.15 - (i % 5) * 0.08) / 1.3));
@@ -118,21 +137,21 @@ export function sceneFigures(v: SceneView): SceneFigure[] {
       }
       addFig({ pose: linemanPose(fr, pl.bulk, v.time, i, snapT), kit: P.team, facing: 'away', number: nums[i], bulk: pl.bulk });
     });
-    // The rush (facing us)
+    // The rush (facing us). Behind the lens on the celebration camera.
     const dnums = ['91', '97', '55', '93', '99', '94', '95', '52', '90', '44', '98'];
-    for (let k = -4; k <= 4; k++) {
+    for (let k = -4; k <= 4 && !v.front; k++) {
       const bulk = Math.abs(k) <= 2 ? 1.15 : 1.02;
       const fr = lineFrame(k * 3.3 + 1.6, 3 + Math.abs(k) * 0.25, -1);
       addFig({ pose: rusherPose(fr, bulk, v.time, k + 4, rushK, Math.abs(k) <= 2 && (k + 4) % 2 === 0), kit: P.opponent, facing: 'toward', number: dnums[k + 4], bulk });
     }
-    for (const sgn of [-1, 1]) {
+    for (const sgn of v.front ? [] : [-1, 1]) {
       const fr = lineFrame(sgn * 18.5, 2.4, -1);
       addFig({ pose: rusherPose(fr, 1, v.time, sgn + 5, rushK), kit: P.opponent, facing: 'toward', number: sgn < 0 ? '44' : '98', bulk: 1 });
     }
     addFig({
-      pose: v.celebrateT !== null && v.celebrateT > 0.4 ? celebratePose(frame(at(spot, 1.2, 0.6, 0), dir), 0.95, v.time, 3, 1) : v.leftFoot ? mirrorPose(holderPose(mirrorFrame(spot), v.time, v.sinceContact, made)) : holderPose(spot, v.time, v.sinceContact, made),
+      pose: v.front ? celebratePose(frame(at(frame(mobCenter, dir), 4.6, -2.2, 0), { x: dir.x - dir.y * 0.8, y: dir.y + dir.x * 0.8 }), 0.95, v.time, 3, 1) : v.celebrateT !== null && v.celebrateT > 0.4 ? celebratePose(frame(at(spot, 1.2, 0.6, 0), dir), 0.95, v.time, 3, 1) : v.leftFoot ? mirrorPose(holderPose(mirrorFrame(spot), v.time, v.sinceContact, made)) : holderPose(spot, v.time, v.sinceContact, made),
       kit: P.team,
-      facing: 'away',
+      facing: v.front ? 'toward' : 'away',
       number: '11',
       bulk: 0.95,
     });
@@ -142,7 +161,7 @@ export function sceneFigures(v: SceneView): SceneFigure[] {
       ? mirrorPose(kickerPose(mirrorFrame(spot), v.time, v.sinceLock, made === null || v.kickoff ? null : { made }, v.sinceDecide, v.look?.celebration))
       : kickerPose(spot, v.time, v.sinceLock, made === null || v.kickoff ? null : { made }, v.sinceDecide, v.look?.celebration),
     kit: v.look ? { ...P.team, cleats: v.look.cleats } : P.team,
-    facing: 'away',
+    facing: v.front ? 'toward' : 'away',
     number: P.kickerNumber,
     name: P.kickerName.split(' ').slice(-1)[0],
     bulk: 0.92,

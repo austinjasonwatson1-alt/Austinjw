@@ -52,6 +52,7 @@ export interface SceneView {
   venue: Venue;
   snapT: number | null; // seconds into a bad snap (the ball wobbles)
   replay: boolean; // end-zone replay camera
+  front?: boolean; // celebration camera: in front of the kicker, looking back at him
   kickoff: { targetY: number; onside: boolean } | null; // kickoff mode: aim at a spot on the ground (feet downfield)
   powerBand: [number, number] | null; // target zone on the power meter (onside kicks)
   lookBoost: number; // camera tilt-up to follow the ball, ft
@@ -213,7 +214,9 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   const goalLine = planeY - CONFIG.field.endZoneDepthFt;
   const half = CONFIG.field.halfWidthFt;
   // Field drawing starts behind the kicker whatever the camera (the replay camera sits behind the posts).
-  const camY = Math.min(cam.pos.y, -24);
+  // The celebration camera looks the other way, so the stands behind the kicker mirror the far end.
+  const camY = v.front ? -planeY - 20 : Math.min(cam.pos.y, -24);
+  const my = (y: number) => (v.front ? -y : y);
 
   // Sky
   const sky = ctx.createLinearGradient(0, 0, 0, h * 0.6);
@@ -253,10 +256,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   fillPoly(
     ctx,
     cam.polygon([
-      { x: -280, y: planeY + 48, z: 0 },
-      { x: 280, y: planeY + 48, z: 0 },
-      { x: 280, y: planeY + 50 + D, z: H },
-      { x: -280, y: planeY + 50 + D, z: H },
+      { x: -280, y: my(planeY + 48), z: 0 },
+      { x: 280, y: my(planeY + 48), z: 0 },
+      { x: 280, y: my(planeY + 50 + D), z: H },
+      { x: -280, y: my(planeY + 50 + D), z: H },
     ]),
     day ? '#5a6478' : '#141a2b',
   );
@@ -264,10 +267,10 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
     fillPoly(
       ctx,
       cam.polygon([
-        { x: sgn * 122, y: -200, z: 0 },
-        { x: sgn * 122, y: planeY + 50, z: 0 },
-        { x: sgn * (125 + D * st.sides), y: planeY + 50, z: H * st.sides },
-        { x: sgn * (125 + D * st.sides), y: -200, z: H * st.sides },
+        { x: sgn * 122, y: my(-200), z: 0 },
+        { x: sgn * 122, y: my(planeY + 50), z: 0 },
+        { x: sgn * (125 + D * st.sides), y: my(planeY + 50), z: H * st.sides },
+        { x: sgn * (125 + D * st.sides), y: my(-200), z: H * st.sides },
       ]),
       day ? '#525c70' : '#121827',
     );
@@ -280,7 +283,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   const mood = crowdMood(v);
   for (let i = 0; i < FANS.length; i += every) {
     const f = FANS[i];
-    const p = cam.project(fanPos(f, planeY, st));
+    const fp = fanPos(f, planeY, st);
+    const p = cam.project(v.front ? { ...fp, y: -fp.y } : fp);
     if (!p || p.sx < -10 || p.sx > w + 10 || p.sy < -10 || p.sy > h) continue;
     const s = Math.min(4, Math.max(1, 1.1 * cam.scale(p.depth)));
     const up = (f.phase % 1) < mood.stand ? 1 : 0;
@@ -295,16 +299,16 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
     }
   }
   // Rim and lights. High school gets light poles on their own; bigger venues hang them off the rim.
-  line3(ctx, cam, { x: -280, y: planeY + 50 + D, z: H }, { x: 280, y: planeY + 50 + D, z: H }, 3, '#0a0e18', 2);
+  line3(ctx, cam, { x: -280, y: my(planeY + 50 + D), z: H }, { x: 280, y: my(planeY + 50 + D), z: H }, 3, '#0a0e18', 2);
   const lightSpots: Vec3[] =
     st.lights <= 2
       ? [
-          { x: -150, y: planeY + 40, z: 70 },
-          { x: 150, y: planeY + 40, z: 70 },
-          { x: -150, y: planeY * 0.35, z: 70 },
-          { x: 150, y: planeY * 0.35, z: 70 },
+          { x: -150, y: my(planeY + 40), z: 70 },
+          { x: 150, y: my(planeY + 40), z: 70 },
+          { x: -150, y: my(planeY * 0.35), z: 70 },
+          { x: 150, y: my(planeY * 0.35), z: 70 },
         ]
-      : [-190, -60, 60, 190].map((lx) => ({ x: lx, y: planeY + 60 + D, z: H + 32 }));
+      : [-190, -60, 60, 190].map((lx) => ({ x: lx, y: my(planeY + 60 + D), z: H + 32 }));
   for (const L of lightSpots) {
     if (st.lights <= 2) line3(ctx, cam, { ...L, z: 0 }, L, 1.2, '#2a2f3a', 1.5);
     const p = cam.project(L);
@@ -324,8 +328,8 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
     ctx.fillStyle = '#fffdf3';
     ctx.fillRect(p.sx - r * 0.6, p.sy - r * 0.25, r * 1.2, r * 0.5);
     // Haze beam down onto the field
-    const a = cam.project({ x: L.x * 0.25 - 30, y: planeY * 0.55, z: 0 });
-    const b = cam.project({ x: L.x * 0.25 + 30, y: planeY * 0.55, z: 0 });
+    const a = cam.project({ x: L.x * 0.25 - 30, y: my(planeY * 0.55), z: 0 });
+    const b = cam.project({ x: L.x * 0.25 + 30, y: my(planeY * 0.55), z: 0 });
     if (a && b) {
       const beam = ctx.createLinearGradient(p.sx, p.sy, (a.sx + b.sx) / 2, (a.sy + b.sy) / 2);
       beam.addColorStop(0, 'rgba(255,248,225,0.10)');
@@ -340,7 +344,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
       ctx.fill();
     }
   }
-  drawBoard(ctx, cam, v, planeY, st);
+  if (!v.front) drawBoard(ctx, cam, v, planeY, st);
 
   // Ground
   fillPoly(ctx, quad(cam, -400, 400, camY - 50, planeY + 49), '#1c3a1f');
@@ -401,7 +405,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   if (!v.kickoff) fillPoly(ctx, quad(cam, -half, half, los - 0.35, los + 0.35, 0.02), 'rgba(60,140,255,0.85)');
   else if (v.kickoff.onside) fillPoly(ctx, quad(cam, -half, half, 30 - 0.4, 30 + 0.4, 0.02), 'rgba(255,223,107,0.9)');
 
-  drawAimGuide(ctx, cam, v);
+  if (!v.front) drawAimGuide(ctx, cam, v);
 
   // Ball shadow
   if (!v.ballHeld) {
@@ -436,7 +440,7 @@ export function drawScene(ctx: CanvasRenderingContext2D, cam: Camera, w: number,
   items.sort((a, b) => b.depth - a.depth);
   for (const it of items) it.draw();
 
-  drawReticle(ctx, cam, v);
+  if (!v.front) drawReticle(ctx, cam, v);
 
   drawPost(ctx, w, h, v);
 }
@@ -531,9 +535,9 @@ function drawPost(ctx: CanvasRenderingContext2D, w: number, h: number, v: SceneV
 export function drawOverlay(ctx: CanvasRenderingContext2D, cam: Camera, w: number, h: number, v: SceneView) {
   ctx.clearRect(0, 0, w, h);
   if (v.celebrateT !== null) drawFireworks(ctx, w, h, v);
-  if (!v.replay) drawAimGuide(ctx, cam, v);
+  if (!v.replay && !v.front) drawAimGuide(ctx, cam, v);
   drawTracer(ctx, cam, v);
-  if (!v.replay) drawReticle(ctx, cam, v);
+  if (!v.replay && !v.front) drawReticle(ctx, cam, v);
   if (!v.venue?.dome) drawWeather(ctx, w, h, v);
   drawPost(ctx, w, h, v);
 }
@@ -840,6 +844,22 @@ function drawBall(ctx: CanvasRenderingContext2D, cam: Camera, v: SceneView) {
 // Meters (screen space)
 
 /** High establishing shot that sweeps down to the kicker at the start of a game kick (3D only). */
+/**
+ * Celebration camera: low, in front of the kicker, drifting around him while it pushes in.
+ * k: 0..1 through the shot. who: where the kicker is now.
+ */
+export function buildCelebrationCamera(w: number, h: number, setup: KickSetup, who: { x: number; y: number }, k: number, still: boolean): Camera {
+  const x0 = kickSpotX(setup.level, setup.hash);
+  const l = Math.hypot(x0, goalPlaneY(setup.distanceYd));
+  const f = { x: -x0 / l, y: goalPlaneY(setup.distanceYd) / l };
+  const e = still ? 0.6 : 1 - (1 - k) ** 2;
+  const a = 0.62 - 0.88 * e;
+  const tall = h > w;
+  const dist = (tall ? 17 : 15.5) - 3.2 * e;
+  const dir = { x: f.x * Math.cos(a) + f.y * Math.sin(a), y: f.y * Math.cos(a) - f.x * Math.sin(a) };
+  return new Camera({ x: who.x + dir.x * dist, y: who.y + dir.y * dist, z: 3.6 + 1.2 * e }, { x: who.x, y: who.y, z: 4.3 }, Math.min(h * 1.16, w * 1.75), w / 2, h * 0.44);
+}
+
 export function buildSkyCamera(w: number, h: number, setup: KickSetup): Camera {
   const planeY = goalPlaneY(setup.distanceYd);
   const x0 = kickSpotX(setup.level, setup.hash);

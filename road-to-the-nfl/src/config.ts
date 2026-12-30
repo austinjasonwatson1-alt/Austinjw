@@ -471,6 +471,7 @@ export const CONFIG = {
     focalPerYard: 0.011, // zoom in for longer kicks (camera pulls back to match)
     focalMax: 1.35,
     shakeOnContactS: 0.18,
+    celebrationCam: { delayS: 1.5, durationS: 4.4, minYd: 50 }, // cut to the front of the kicker after a clutch kick, a record or a make this long
     resultDelayS: 0.5, // pause after the ball settles before the next kick can start
   },
 };

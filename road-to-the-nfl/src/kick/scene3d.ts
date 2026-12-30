@@ -6,6 +6,7 @@
 // by the same poses as the 2D figures.
 
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CONFIG, type LevelKey } from '../config';
 import { Rng } from '../sim/rng';
 import type { Camera } from './camera';
@@ -27,6 +28,21 @@ function mat(color: string): THREE.MeshLambertMaterial {
     lambert.set(color, m);
   }
   return m;
+}
+
+/** Cloth colors in 3D: very dark kits are lifted a little so players stand out from the field and stands. */
+const lifted = new Map<string, string>();
+function cloth(color: string): THREE.MeshLambertMaterial {
+  let c = lifted.get(color);
+  if (!c) {
+    const k = new THREE.Color(color);
+    const hsl = k.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
+    const floor = hsl.s > 0.25 ? 0.27 : 0.19;
+    if (hsl.l < floor) k.setHSL(hsl.h, hsl.s, floor, THREE.SRGBColorSpace);
+    c = `#${k.getHexString()}`;
+    lifted.set(color, c);
+  }
+  return mat(c);
 }
 
 const numberTex = new Map<string, THREE.MeshLambertMaterial>();
@@ -62,7 +78,9 @@ const UNIT_CYL = new THREE.CylinderGeometry(1, 1, 1, 8);
 const UNIT_BOX = new THREE.BoxGeometry(1, 1, 1);
 const UNIT_SPHERE = new THREE.SphereGeometry(1, 14, 10);
 const UNIT_PLANE = new THREE.PlaneGeometry(1, 1);
-const SKIN = '#5a3a2a';
+const ROUND_BOX = new RoundedBoxGeometry(1, 1, 1, 3, 0.22);
+const TAPER = new THREE.CylinderGeometry(0.76, 1.06, 1, 10); // limbs narrow toward the far joint
+const SKIN = '#6b4632';
 
 function limb(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, radius: number) {
   const d = b.clone().sub(a);
@@ -75,6 +93,7 @@ function limb(mesh: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, radius: numb
 class Rig {
   readonly group = new THREE.Group();
   private part: Record<string, THREE.Mesh> = {};
+  private close: THREE.Mesh[] = []; // small parts only worth drawing on a close-up
   private basis = new THREE.Matrix4();
 
   constructor() {
@@ -86,18 +105,21 @@ class Rig {
       return m;
     };
     for (const s of ['L', 'R']) {
-      add(`thigh${s}`, UNIT_CYL);
-      add(`shin${s}`, UNIT_CYL);
-      add(`foot${s}`, UNIT_BOX, false);
-      add(`upper${s}`, UNIT_CYL);
-      add(`fore${s}`, UNIT_CYL, false);
+      add(`thigh${s}`, TAPER);
+      add(`shin${s}`, TAPER);
+      add(`foot${s}`, ROUND_BOX, false);
+      add(`upper${s}`, TAPER);
+      add(`fore${s}`, TAPER, false);
       add(`hand${s}`, UNIT_SPHERE, false);
     }
-    const torso = add('torso', UNIT_BOX);
-    add('pads', UNIT_BOX);
+    const torso = add('torso', ROUND_BOX);
+    add('pads', ROUND_BOX);
     add('helmet', UNIT_SPHERE);
     add('stripe', UNIT_BOX, false);
     add('mask', UNIT_BOX, false);
+    for (const n of ['kneeL', 'kneeR', 'elbowL', 'elbowR', 'face']) this.close.push(add(n, UNIT_SPHERE, false));
+    for (const n of ['neck', 'cuffL', 'cuffR', 'bandL', 'bandR']) this.close.push(add(n, UNIT_CYL, false));
+    for (const n of ['belt', 'bar1', 'bar2', 'bar3', 'bar4']) this.close.push(add(n, n === 'belt' ? ROUND_BOX : UNIT_BOX, false));
     // Numbers ride on the torso, back and front.
     const back = new THREE.Mesh(UNIT_PLANE, mat('#ffffff'));
     back.position.set(0, -0.02, 0.52);
@@ -111,7 +133,8 @@ class Rig {
     this.part.numFront = front;
   }
 
-  update(fig: SceneFigure) {
+  update(fig: SceneFigure, close: boolean) {
+    for (const m of this.close) m.visible = close;
     const p: Pose = fig.pose;
     const k: Kit = fig.kit;
     const b = fig.bulk;
@@ -122,10 +145,19 @@ class Rig {
 
     // Legs
     for (const [s, hip, knee, foot] of [['L', lHip, V(p.lKnee), V(p.lFoot)], ['R', rHip, V(p.rKnee), V(p.rFoot)]] as const) {
-      P[`thigh${s}`].material = mat(k.pants);
+      P[`thigh${s}`].material = cloth(k.pants);
       limb(P[`thigh${s}`], hip, knee, 0.33 * b);
-      P[`shin${s}`].material = mat(k.socks);
+      P[`shin${s}`].material = cloth(k.socks);
       limb(P[`shin${s}`], knee, foot.clone().setZ(foot.z + 0.2), 0.24 * b);
+      if (close) {
+        P[`knee${s}`].material = cloth(k.pants);
+        P[`knee${s}`].position.copy(knee);
+        P[`knee${s}`].scale.setScalar(0.3 * b);
+        // A stripe around the sock
+        const ankle = foot.clone().setZ(foot.z + 0.2);
+        P[`band${s}`].material = mat(k.trim);
+        limb(P[`band${s}`], knee.clone().lerp(ankle, 0.42), knee.clone().lerp(ankle, 0.52), 0.25 * b);
+      }
       const f = P[`foot${s}`];
       f.material = mat(k.cleats ?? '#0c0c0e');
       f.position.copy(foot).setZ(foot.z + 0.15);
@@ -144,25 +176,33 @@ class Rig {
     this.basis.makeBasis(x, yFix, z);
     const q = new THREE.Quaternion().setFromRotationMatrix(this.basis);
 
-    P.torso.material = mat(k.jersey);
+    P.torso.material = cloth(k.jersey);
     P.torso.position.copy(hipMid).addScaledVector(yFix, height * 0.5);
     P.torso.quaternion.copy(q);
     P.torso.scale.set(width * 0.86, height * 1.04, 0.95 * b);
-    P.pads.material = mat(k.jersey);
+    P.pads.material = cloth(k.jersey);
     P.pads.position.copy(shMid).addScaledVector(yFix, -0.22);
     P.pads.quaternion.copy(q);
-    P.pads.scale.set(width * 1.18 + 0.55, 0.75, 1.3 * b);
+    P.pads.scale.set(width * 1.12 + 0.42, 0.62, 1.16 * b);
 
     P.numBack.material = numberMat(fig.number, fig.name, k.trim);
     P.numFront.material = numberMat(fig.number, undefined, k.trim);
 
     // Arms
-    for (const [s, sh, hand] of [['L', lSh, V(p.lHand)], ['R', rSh, V(p.rHand)]] as const) {
-      const elbow = sh.clone().add(hand).multiplyScalar(0.5).addScaledVector(z, 0.25);
-      P[`upper${s}`].material = mat(k.jersey);
+    for (const [s, sh, hand, bent] of [['L', lSh, V(p.lHand), p.lElbow], ['R', rSh, V(p.rHand), p.rElbow]] as const) {
+      const elbow = bent ? V(bent) : sh.clone().add(hand).multiplyScalar(0.5).addScaledVector(z, 0.25);
+      P[`upper${s}`].material = cloth(k.jersey);
       limb(P[`upper${s}`], sh, elbow, 0.24 * b);
       P[`fore${s}`].material = mat(SKIN);
       limb(P[`fore${s}`], elbow, hand, 0.17 * b);
+      if (close) {
+        P[`elbow${s}`].material = mat(SKIN);
+        P[`elbow${s}`].position.copy(elbow);
+        P[`elbow${s}`].scale.setScalar(0.2 * b);
+        // Sleeve cuff in the trim color
+        P[`cuff${s}`].material = mat(k.trim);
+        limb(P[`cuff${s}`], sh.clone().lerp(elbow, 0.62), sh.clone().lerp(elbow, 0.76), 0.25 * b);
+      }
       P[`hand${s}`].material = mat('#e8e6df');
       P[`hand${s}`].position.copy(hand);
       P[`hand${s}`].scale.setScalar(0.2);
@@ -170,7 +210,7 @@ class Rig {
 
     // Helmet, centre stripe and facemask
     const head = V(p.head);
-    P.helmet.material = mat(k.helmet);
+    P.helmet.material = cloth(k.helmet);
     P.helmet.position.copy(head);
     P.helmet.scale.set(0.5, 0.56, 0.52);
     P.helmet.quaternion.copy(q);
@@ -182,6 +222,26 @@ class Rig {
     P.mask.position.copy(head).addScaledVector(z, -0.4).addScaledVector(yFix, -0.14);
     P.mask.quaternion.copy(q);
     P.mask.scale.set(0.56, 0.3, 0.36);
+    P.mask.visible = !close;
+    if (close) {
+      P.neck.material = mat(SKIN);
+      limb(P.neck, shMid.clone().addScaledVector(yFix, -0.1), head.clone().addScaledVector(yFix, -0.2), 0.24);
+      P.face.material = mat(SKIN);
+      P.face.position.copy(head).addScaledVector(z, -0.16).addScaledVector(yFix, -0.12);
+      P.face.quaternion.copy(q);
+      P.face.scale.set(0.37, 0.36, 0.42);
+      P.belt.material = mat(k.trim);
+      P.belt.position.copy(hipMid).addScaledVector(yFix, 0.02);
+      P.belt.quaternion.copy(q);
+      P.belt.scale.set(width * 0.84, 0.17, 0.98 * b);
+      // Facemask: three bars across and one down
+      for (const [n, dy, w, h] of [['bar1', -0.06, 0.74, 0.05], ['bar2', -0.22, 0.7, 0.05], ['bar3', -0.38, 0.54, 0.05], ['bar4', -0.22, 0.05, 0.36]] as const) {
+        P[n].material = mat('#c9ccd4');
+        P[n].position.copy(head).addScaledVector(z, -0.62).addScaledVector(yFix, dy);
+        P[n].quaternion.copy(q);
+        P[n].scale.set(w, h, 0.06);
+      }
+    }
   }
 }
 
@@ -361,6 +421,7 @@ export class Scene3D {
   private worldKey = '';
   private hemi = new THREE.HemisphereLight(0xffffff, 0x223322, 1);
   private sun = new THREE.DirectionalLight(0xffffff, 2);
+  private rim = new THREE.DirectionalLight(0xdfe8ff, 1.1); // edge light from the far side, no shadows
   private rigs = new Map<string, Rig>();
   private ball: THREE.Mesh;
   private ballShadow: THREE.Mesh;
@@ -383,7 +444,7 @@ export class Scene3D {
     this.canvas = this.renderer.domElement;
     this.canvas.className = 'scene-gl';
     this.cam.up.set(0, 0, 1);
-    this.scene.add(this.world, this.hemi, this.sun, this.sun.target);
+    this.scene.add(this.world, this.hemi, this.sun, this.sun.target, this.rim, this.rim.target);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
@@ -431,7 +492,7 @@ export class Scene3D {
     this.worldKey = key;
     this.world.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.geometry && m.geometry !== UNIT_BOX && m.geometry !== UNIT_CYL && m.geometry !== UNIT_SPHERE && m.geometry !== UNIT_PLANE) m.geometry.dispose();
+      if (m.geometry && m.geometry !== UNIT_BOX && m.geometry !== UNIT_CYL && m.geometry !== UNIT_SPHERE && m.geometry !== UNIT_PLANE && m.geometry !== ROUND_BOX && m.geometry !== TAPER) m.geometry.dispose();
       const mm = m.material as THREE.Material & { map?: THREE.Texture };
       if (mm && mm.map && mm.userData.own) {
         mm.map.dispose();
@@ -477,7 +538,7 @@ export class Scene3D {
     } else {
       this.hemi.color.set(0xbccdff);
       this.hemi.groundColor.set(0x1c2c1c);
-      this.hemi.intensity = 1.5;
+      this.hemi.intensity = 1.8;
       this.sun.color.set(0xfff1d8);
       this.sun.intensity = 2.6;
     }
@@ -816,7 +877,10 @@ export class Scene3D {
     const x0 = kickSpotX(v.setup.level, v.setup.hash);
     const focusY = v.kickoff ? 30 : 12;
     this.sun.target.position.set(x0, focusY, 0);
-    this.sun.position.set(x0 - 150, focusY - 190, 300);
+    // Keep the key light behind the camera: it swings around for the celebration shot.
+    this.sun.position.set(x0 - 150, focusY + (v.front ? 190 : -190), v.front ? 210 : 300);
+    this.rim.position.set(x0 + 120, focusY + (v.front ? -200 : 200), 130);
+    this.rim.target.position.copy(this.sun.target.position);
 
     // Line of scrimmage (field goals) or the ten-yard line (onside kicks)
     const lm = this.los.material as THREE.MeshBasicMaterial;
@@ -834,7 +898,7 @@ export class Scene3D {
         this.scene.add(rig.group);
       }
       rig.group.visible = true;
-      rig.update(f);
+      rig.update(f, !!v.front);
       used.add(f.id);
     }
     for (const [id, rig] of this.rigs) if (!used.has(id)) rig.group.visible = false;

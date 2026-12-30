@@ -240,3 +240,26 @@
     font-size: 64px;
   }
 }
+
+/* Lower third while the celebration camera is on */
+.party-tag {
+  position: absolute;
+  left: 50%;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 10px 26px;
+  max-width: calc(100% - 32px);
+  background: rgba(8, 12, 26, 0.88);
+  border-top: 3px solid var(--accent, #f5b82e);
+  text-align: center;
+}
+.party-tag b {
+  font-family: var(--display);
+  font-size: clamp(22px, 4vw, 34px);
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+.party-tag span { font-size: 14px; opacity: 0.85; }

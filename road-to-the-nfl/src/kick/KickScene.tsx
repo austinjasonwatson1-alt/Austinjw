@@ -8,7 +8,7 @@ import { voice } from '../audio/voice';
 import { sound } from '../audio/sound';
 import type { Kit } from './figures';
 import { describeWind, goalPlaneY, kickoffGoalLineYd, powerSpeedFrac, rate, resolveKick, resolveKickoff, type KickInputs, type KickoffType, type Trajectory, type KickResult, type KickSetup, type KickerRatings, type Vec3 } from './physics';
-import { buildCamera, buildReplayCamera, buildSkyCamera, drawMeters, drawOverlay, drawScene, FIREWORK_TIMES, sceneFigures, type Phase, type SceneView, type Venue } from './render';
+import { buildCamera, buildCelebrationCamera, buildReplayCamera, buildSkyCamera, drawMeters, drawOverlay, drawScene, FIREWORK_TIMES, sceneFigures, type Phase, type SceneView, type Venue } from './render';
 import { afterKick, inFlight, preKick, type BoothContext, type Caption } from './booth';
 import { applyDifficulty, readSettings, writeSettings } from '../career/story';
 import { CLEATS, colorOf, readLook, TEES } from '../career/cosmetics';
@@ -115,6 +115,9 @@ interface Runtime {
   hurryEnds: number | null;
   replayAt: number | null;
   replayDone: boolean;
+  calledAt: number | null;
+  partyAt: number | null; // celebration camera: when the cut happened
+  partyDone: boolean;
   keys: { left: boolean; right: boolean };
 }
 
@@ -149,6 +152,9 @@ const fresh = (): Runtime => ({
   hurryEnds: null,
   replayAt: null,
   replayDone: false,
+  calledAt: null,
+  partyAt: null,
+  partyDone: false,
 });
 
 /** Playback speed through a close call: normal, easing down to slow motion around the posts, then back. */
@@ -267,6 +273,7 @@ export function KickScene(props: Props) {
   });
   const [caption, setCaption] = useState<Caption | null>(null);
   const [replaying, setReplaying] = useState(false);
+  const [party, setParty] = useState(false); // celebration camera is on
   const [snapUi, setSnapUi] = useState<null | 'live' | 'saved' | 'botched'>(null);
   const [hurryLeft, setHurryLeft] = useState<number | null>(null);
   const boothCtx: BoothContext = {
@@ -425,6 +432,10 @@ export function KickScene(props: Props) {
     const t = now();
     // A highlight plays itself: only skipping ahead and the end screen take input.
     if (cb.current.hl && s.phase !== 'flight' && s.phase !== 'result') return;
+    if (s.partyAt !== null) {
+      endParty(t);
+      return;
+    }
     switch (s.phase) {
       case 'aim':
         if (t < s.icedUntil) break;
@@ -507,6 +518,23 @@ export function KickScene(props: Props) {
     setPhase('flight');
   }
 
+  function endParty(t: number) {
+    const s = rt.current;
+    s.partyAt = null;
+    s.partyDone = true;
+    if (s.replayAt !== null) s.replayAt = Math.min(s.replayAt, t + 0.2);
+    setParty(false);
+  }
+
+  /** Cut to the front of the kicker and run the celebration from the top. */
+  const startParty = () => {
+    const s = rt.current;
+    if (!s.result?.made || cb.current.ko || s.partyAt !== null || s.replayAt !== null) return;
+    s.partyAt = now();
+    setParty(true);
+    sound.crowd(CONFIG.audio.crowdFlight, 0.3);
+  };
+
   const startReplay = () => {
     const s = rt.current;
     if (!s.result || s.result.crossXFt === null) return;
@@ -547,8 +575,10 @@ export function KickScene(props: Props) {
       } else if (e.code === 'ArrowDown') {
         e.preventDefault();
         cycleTraj(-1);
-      } else if (e.code === 'KeyR' && s.phase === 'result' && s.replayAt === null) {
+      } else if (e.code === 'KeyR' && s.phase === 'result' && s.replayAt === null && s.partyAt === null) {
         startReplay();
+      } else if (e.code === 'KeyC' && s.phase === 'result') {
+        startParty();
       } else if (e.code === 'KeyN' && cb.current.mode === 'practice' && (s.phase === 'result' || s.phase === 'aim')) {
         cb.current.onNewSpot();
       } else if (e.code === 'KeyM') {
@@ -692,7 +722,13 @@ export function KickScene(props: Props) {
         const callAt = r.decideIndex + (r.slowMo ? SM.holdS * 60 : 0);
         if (!s.called && fi >= callAt) {
           s.called = true;
+          s.calledAt = t;
           setUi((u) => ({ ...u, called: true, slow: false }));
+        }
+        const PC = CONFIG.presentation.celebrationCam;
+        if (s.called && !s.partyDone && s.partyAt === null && t - (s.calledAt ?? t) >= PC.delayS && cb.current.mode === 'game' && cb.current.autoReplay) {
+          if (cb.current.clutch || cb.current.isRecord(r) || cb.current.setup.distanceYd >= PC.minYd) startParty();
+          s.partyDone = true;
         }
         while (s.nextBounce < s.bounces.length && i >= s.bounces[s.nextBounce]) {
           const bi = s.bounces[s.nextBounce];
@@ -705,7 +741,7 @@ export function KickScene(props: Props) {
           sound.crowd(CONFIG.audio.crowdIdle + cb.current.eff * 0.2, 3);
           const big = !!cb.current.clutch || r.slowMo || cb.current.isRecord(r) || (r.made && cb.current.setup.distanceYd >= 50) || r.outcome === 'BLOCKED';
           if (big && !s.replayDone && r.crossXFt !== null && cb.current.mode === 'game' && cb.current.autoReplay) {
-            s.replayAt = t + 0.6;
+            s.replayAt = Math.max(t + 0.6, s.partyAt === null ? 0 : s.partyAt + PC.durationS + 0.2);
             setReplaying(true);
           }
         }
@@ -737,6 +773,10 @@ export function KickScene(props: Props) {
           replayCam = true;
         }
       }
+
+      // Celebration camera
+      if (s.partyAt !== null && t - s.partyAt >= CONFIG.presentation.celebrationCam.durationS) endParty(t);
+      const partyT = s.partyAt === null || replayCam ? null : t - s.partyAt;
 
       // Size
       const wrap = wrapRef.current!;
@@ -777,12 +817,13 @@ export function KickScene(props: Props) {
         ballSpin: spin,
         ballHeld: held,
         look: cb.current.look,
-        tracer,
+        tracer: partyT !== null ? [] : tracer,
         sinceContact: s.contactAt === null ? null : t - s.contactAt,
         sinceLock: s.lockAt === null ? null : t - s.lockAt,
-        sinceDecide: s.decidedAt === null ? null : t - s.decidedAt,
+        sinceDecide: partyT !== null ? partyT : s.decidedAt === null ? null : t - s.decidedAt,
+        front: partyT !== null,
         made: s.decidedAt === null || !s.result ? null : s.result.made,
-        slowBlend: s.slowBlend,
+        slowBlend: partyT !== null ? 0 : s.slowBlend,
         lookBoost: s.lookBoost,
         shake,
         power: s.power,
@@ -817,11 +858,19 @@ export function KickScene(props: Props) {
         kickoff: cb.current.ko ? { targetY: cb.current.aimPlane.y, onside: cb.current.ko.type === 'onside' } : null,
         powerBand: cb.current.ko?.type === 'onside' ? (CONFIG.kickoff.onside.powerBand as [number, number]) : null,
       };
+      const figs = gl || partyT !== null ? sceneFigures(view) : [];
+      if (partyT !== null) {
+        // Follow the kicker himself, who is always last in the list.
+        const kp = figs[figs.length - 1].pose;
+        const who = { x: (kp.lHip.x + kp.rHip.x) / 2, y: (kp.lHip.y + kp.rHip.y) / 2 };
+        cam = buildCelebrationCamera(w, h, su, who, partyT / CONFIG.presentation.celebrationCam.durationS, reduced);
+        camRef.current = cam;
+      }
       if (gl) {
-        gl.render(view, cam, w, h, sceneFigures(view));
+        gl.render(view, cam, w, h, figs);
         drawOverlay(ctx, cam, w, h, view);
       } else drawScene(ctx, cam, w, h, view);
-      if (s.slowBlend < 0.03 && !replayCam) drawMeters(ctx, w, h, view);
+      if (s.slowBlend < 0.03 && !replayCam && partyT === null) drawMeters(ctx, w, h, view);
     };
     raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
@@ -1009,7 +1058,7 @@ export function KickScene(props: Props) {
 
       {hint && <div className="hint">{hint}</div>}
 
-      {caption && !replaying && !ui.slow && (
+      {caption && !replaying && !party && !ui.slow && (
         <div className={`booth ${caption.who === 'Analyst' ? 'analyst' : ''}`} key={caption.text}>
           <span className="booth-who">{caption.who}</span>
           <span className="booth-text">{caption.text}</span>
@@ -1055,7 +1104,14 @@ export function KickScene(props: Props) {
         </button>
       )}
 
-      {replaying && (
+      {party && ui.result && (
+        <div className="party-tag" aria-hidden="true">
+          <b>{kickerName}</b>
+          <span>{setup.distanceYd}-yard field goal</span>
+        </div>
+      )}
+
+      {replaying && !party && (
         <div className="replay-tag">
           <span className="rec-dot" /> Replay
         </div>
@@ -1097,7 +1153,7 @@ export function KickScene(props: Props) {
         <span aria-hidden="true">{muted ? '🔇' : '🔊'}</span>
       </button>
 
-      {call && ui.result && !replaying && (
+      {call && ui.result && !replaying && !party && (
         <div className={`call ${call.good ? 'good' : 'miss'} ${call.clutch ? 'clutch' : ''}`} key={seed}>
           <div className="call-big">{call.big}</div>
           {recordMade && (
@@ -1122,6 +1178,11 @@ export function KickScene(props: Props) {
                   <kbd>R</kbd> Replay
                 </button>
               )}
+              {ui.result.made && !ko && !hl && (
+                <button onClick={startParty}>
+                  <kbd>C</kbd> Celebrate
+                </button>
+              )}
             </div>
           )}
           {ui.phase === 'result' && mode === 'practice' && (
@@ -1135,6 +1196,11 @@ export function KickScene(props: Props) {
               {ui.result.crossXFt !== null && (
                 <button onClick={startReplay}>
                   <kbd>R</kbd> Replay
+                </button>
+              )}
+              {ui.result.made && !ko && !hl && (
+                <button onClick={startParty}>
+                  <kbd>C</kbd> Celebrate
                 </button>
               )}
               <button onClick={() => onExit()}>

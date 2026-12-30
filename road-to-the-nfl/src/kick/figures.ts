@@ -27,6 +27,8 @@ export interface Pose {
   rFoot: Vec3;
   lHand: Vec3;
   rHand: Vec3;
+  lElbow?: Vec3; // only when the arm is bent; otherwise halfway along
+  rElbow?: Vec3;
 }
 
 export interface Figure {
@@ -352,6 +354,7 @@ export function kickerPose(fr: Frame, t: number, k: number | null, result: { mad
   const swing = clamp01((k - A.stepsEndS) / 0.15) * (1 - clamp01((k - A.settleS) / 0.3));
   let lHand: [number, number, number] = [lerp(pu - 1.1, pu - 2.4, swing), pv + lerp(0.2, 0.4, swing), lerp(1.4, 4.4, swing)];
   let rHand: [number, number, number] = [lerp(pu + 1.1, pu + 1.6, swing), pv + lerp(0.1, -1.0, swing), lerp(1.4, 3.0, swing)];
+  let elbows = 0; // 1 = arms bent in a flex
   let leanV = k < A.contactS ? lerp(0.35, -0.35, clamp01((k - A.stepsEndS) / (A.contactS - A.stepsEndS))) : lerp(-0.35, 0.2, clamp01((k - A.contactS) / 0.6));
 
   if (result && sinceDecide !== null && sinceDecide > 0) {
@@ -374,7 +377,8 @@ export function kickerPose(fr: Frame, t: number, k: number | null, result: { mad
         leanV = lerp(leanV, 0.55, r);
       } else if (style === 'flex') {
         const squeeze = Math.max(0, Math.sin(d * 6)) * 0.25;
-        to([pu - 1.75 + squeeze, pv + 0.15, 6.3], [pu + 1.75 - squeeze, pv + 0.15, 6.3]);
+        to([pu - 1.55 + squeeze, pv + 0.25, pz + 3.1], [pu + 1.55 - squeeze, pv + 0.25, pz + 3.1]);
+        elbows = r;
         leanV = lerp(leanV, 0.05, r);
       } else if (style === 'bow') {
         // Down and back up, arm swept out, over and over.
@@ -416,7 +420,7 @@ export function kickerPose(fr: Frame, t: number, k: number | null, result: { mad
     }
   }
 
-  return build(fr, {
+  const pose = build(fr, {
     pelvisU: pu,
     pelvisV: pv,
     pelvisZ: pz,
@@ -430,6 +434,12 @@ export function kickerPose(fr: Frame, t: number, k: number | null, result: { mad
     kneeBendR: kneeR,
     width: 0.92,
   });
+  if (elbows > 0) {
+    const bend = (sh: Vec3, hand: Vec3, side: number) => lerp3(lerp3(sh, hand, 0.5), at(fr, pu + side * 2.05, pv + 0.1, pz + 1.85), elbows);
+    pose.lElbow = bend(pose.lSh, pose.lHand, -1);
+    pose.rElbow = bend(pose.rSh, pose.rHand, 1);
+  }
+  return pose;
 }
 
 // ---------------------------------------------------------------------------
@@ -503,13 +513,13 @@ export function drawFigure(ctx: CanvasRenderingContext2D, cam: Camera, fig: Figu
   }
 
   // Arms behind the torso when facing away
-  const arms: [Vec3, Vec3][] = [
-    [p.lSh, p.lHand],
-    [p.rSh, p.rHand],
+  const arms: [Vec3, Vec3, Vec3 | undefined][] = [
+    [p.lSh, p.lHand, p.lElbow],
+    [p.rSh, p.rHand, p.rElbow],
   ];
   const drawArms = () => {
-    for (const [sh, hand] of arms) {
-      const elbow = lerp3(sh, hand, 0.5);
+    for (const [sh, hand, bent] of arms) {
+      const elbow = bent ?? lerp3(sh, hand, 0.5);
       limb(ctx, cam, sh, elbow, 0.46 * fig.bulk, shadeHex(kit.jersey, -0.15));
       limb(ctx, cam, elbow, hand, 0.32 * fig.bulk, '#3a2a22');
       const ph = cam.project(hand);
@@ -642,5 +652,5 @@ export function mirrorFrame(fr: Frame): Frame {
 }
 
 export function mirrorPose(p: Pose): Pose {
-  return { ...p, lSh: p.rSh, rSh: p.lSh, lHip: p.rHip, rHip: p.lHip, lKnee: p.rKnee, rKnee: p.lKnee, lFoot: p.rFoot, rFoot: p.lFoot, lHand: p.rHand, rHand: p.lHand };
+  return { ...p, lSh: p.rSh, rSh: p.lSh, lHip: p.rHip, rHip: p.lHip, lKnee: p.rKnee, rKnee: p.lKnee, lFoot: p.rFoot, rFoot: p.lFoot, lHand: p.rHand, rHand: p.lHand, lElbow: p.rElbow, rElbow: p.lElbow };
 }
