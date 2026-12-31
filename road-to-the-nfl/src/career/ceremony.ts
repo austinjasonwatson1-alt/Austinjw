@@ -118,6 +118,7 @@ export function speech(c: Career, presenter: PresenterId): string[] {
   if (gw) out.push(`People ask about the ${gw.title.replace(' field goal', 'er')} in ${gw.year}. ${gw.context.split(' · ')[0]}. I had never heard a stadium that loud, or my own head that quiet.`);
   if (sb) out.push(sb === 1 ? 'We won a Super Bowl together. I think about that locker room every day.' : `${sb} rings. I can tell you who snapped the ball in every one of those games.`);
   if ((c.tally?.cuts ?? 0) > 0) out.push(`I got cut ${c.tally!.cuts === 1 ? 'once' : c.tally!.cuts === 2 ? 'twice' : `${c.tally!.cuts} times`}. If you are sitting in a car with your cleats in a trash bag tonight, stay ready.`);
+  if (c.heir?.bond === 'mentor') out.push(`${c.heir.name}, they drafted you to take my job. Teaching you to do it was the best thing I did in my last years.`);
   if (c.nemesis?.name) out.push(`${c.nemesis.name}, you were the senior with the job when I showed up, and I have been chasing you ever since. Thank you for that.`);
   out.push(`${t.nflFgm} NFL field goals. ${t.nflFga - t.nflFgm} misses, and I remember every one. It is always the next kick. Thank you.`);
   return out;

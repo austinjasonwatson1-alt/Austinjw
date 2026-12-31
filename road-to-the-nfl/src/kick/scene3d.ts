@@ -5,6 +5,7 @@
 // stadium is a bowl of sloped stands with an instanced crowd, and players are jointed rigs driven
 // by the same poses as the 2D figures.
 
+import { Governor, TIERS, type Detail } from './detail';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { CONFIG, type LevelKey } from '../config';
@@ -437,6 +438,10 @@ export class Scene3D {
   private crowdKey = '';
   private board: { mesh: THREE.Mesh; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; text: string } | null = null;
   private rng = new Rng(5);
+  private governor = new Governor();
+  private detail: Detail = 'auto';
+  private applied = -1;
+  private lastFrame = 0;
 
   private constructor() {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -478,6 +483,40 @@ export class Scene3D {
     this.firstDown = new THREE.Mesh(new THREE.PlaneGeometry(160, 0.8), new THREE.MeshBasicMaterial({ color: 0xffd640, transparent: true, opacity: 0.9, depthWrite: false }));
     this.firstDown.visible = false;
     this.scene.add(this.ball, this.ballShadow, this.los, this.firstDown, this.tee);
+  }
+
+  setDetail(d: Detail) {
+    this.detail = d;
+  }
+
+  private get tierNo() {
+    return this.detail === 'high' ? 0 : this.detail === 'saver' ? TIERS.length - 1 : this.governor.tier;
+  }
+
+  /** Sharpest pixel ratio worth using for the overlay on top of the scene. */
+  get overlayDpr() {
+    return Math.max(1.5, TIERS[this.tierNo].dpr);
+  }
+
+  private applyTier() {
+    const now = performance.now();
+    if (this.detail === 'auto' && this.lastFrame) this.governor.frame(now - this.lastFrame);
+    this.lastFrame = now;
+    if (this.applied === this.tierNo) return;
+    this.applied = this.tierNo;
+    this.canvas.dataset.tier = String(this.applied);
+    const size = TIERS[this.applied].shadow;
+    if (this.sun.shadow.mapSize.x !== size) {
+      this.sun.shadow.mapSize.set(size, size);
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.thinCrowd();
+  }
+
+  private thinCrowd() {
+    if (this.crowd) this.crowd.count = Math.floor(this.fanSpots.length * TIERS[this.tierNo].crowd);
+    this.crowdKey = '';
   }
 
   attach(parent: HTMLElement) {
@@ -705,6 +744,11 @@ export class Scene3D {
     const palette = ['#9aa0b0', '#2f3954', v.accent, '#6b7389', '#454f6a', '#c9ccd6', v.accent, '#7d6a5a'].map((c) => new THREE.Color(c));
     const crowd = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 1.0, 2.3), own(new THREE.MeshLambertMaterial()), fans.length);
     const m4 = new THREE.Matrix4();
+    // Shuffled, so drawing only the first part of the list thins the crowd evenly.
+    for (let i = fans.length - 1; i > 0; i--) {
+      const j = r.int(0, i);
+      [fans[i], fans[j]] = [fans[j], fans[i]];
+    }
     fans.forEach((f, i) => {
       m4.setPosition(f.pos);
       crowd.setMatrixAt(i, m4);
@@ -717,6 +761,7 @@ export class Scene3D {
     this.crowdKey = '';
     this.fanSpots = fans.map((f) => f.pos);
     this.fanSeed = fans.map(() => r.next());
+    this.thinCrowd();
     // Camera flashes in the crowd
     const fg = new THREE.BufferGeometry();
     fg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(80 * 3), 3));
@@ -857,7 +902,8 @@ export class Scene3D {
   // -------------------------------------------------------------------------
 
   render(v: SceneView, cam: Camera, w: number, h: number, figs: SceneFigure[]) {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    this.applyTier();
+    const dpr = Math.min(window.devicePixelRatio || 1, TIERS[this.tierNo].dpr);
     if (this.renderer.getPixelRatio() !== dpr) this.renderer.setPixelRatio(dpr);
     const size = this.renderer.getSize(new THREE.Vector2());
     if (size.x !== w || size.y !== h) this.renderer.setSize(w, h, false);
@@ -946,12 +992,12 @@ export class Scene3D {
     // Crowd: on their feet for big kicks, jumping when it goes their way, sitting back down when not.
     if (this.crowd && this.fanSpots.length) {
       const mood = crowdMood(v);
-      const key = `${mood.stand.toFixed(2)}|${mood.bounce > 0 ? v.time.toFixed(2) : 0}`;
+      const key = `${mood.stand.toFixed(2)}|${mood.bounce > 0 ? Math.floor(v.time * TIERS[this.tierNo].crowdFps) : 0}`;
       if (key !== this.crowdKey) {
         this.crowdKey = key;
         const m4 = new THREE.Matrix4();
         const sc = new THREE.Matrix4();
-        for (let i = 0; i < this.fanSpots.length; i++) {
+        for (let i = 0; i < this.crowd.count; i++) {
           const seed = this.fanSeed[i];
           const up = seed < mood.stand;
           const p = this.fanSpots[i];

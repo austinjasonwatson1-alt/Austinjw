@@ -1,3 +1,4 @@
+import type { Farewell, Heir, Hurt } from './late';
 import type { LevelKey, Weather } from '../config';
 import type { KickInputs, KickerRatings, KickSetup } from '../kick/physics';
 import type { RecordBook } from './records';
@@ -182,6 +183,12 @@ export interface Career {
   nemesis?: Nemesis | null;
   timeline?: TimelineEvent[];
   highlights?: Highlight[];
+  hurt?: Hurt | null; // a nagging injury (NFL)
+  heir?: Heir | null; // the kicker drafted to replace you
+  heirSince?: number; // year the last one was drafted
+  farewell?: Farewell; // the announced last season
+  springYear?: number; // the offseason you last answered "are you coming back?"
+  contestYear?: number; // last Pro Bowl skills contest
   ceremony?: CeremonyLog; // how the retirement ceremony went (missing until it has been seen)
 }
 

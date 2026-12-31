@@ -209,6 +209,28 @@ export const CONFIG = {
     // from powerFrom; Accuracy, Consistency and Wind control from touchFrom. Composure never fades.
     ageCap: { powerFrom: 31, powerPerYear: 3.5, touchFrom: 34, touchPerYear: 3 },
 
+    // The back half of an NFL career (late.ts)
+    late: {
+      hurt: {
+        base: 0.004, // chance per NFL game of picking up a nagging injury
+        fromAge: 29,
+        perYear: 0.0035, // added for each year past fromAge
+        trainerMult: 0.5,
+        weeks: [2, 5],
+        power: 5, // rating points lost per level while you kick on it
+        accuracy: 3,
+        worsen: 0.2, // chance per game of making it worse by kicking
+        outWeeks: 3, // games lost when the doctors shut you down
+        fillInPerfect: -3, // coach trust when the fill-in is perfect
+        fillInMissed: 2,
+      },
+      streetKicker: [64, 74],
+      heir: { fromAge: 33, chance: 0.18, perYear: 0.08, cooldown: 3, overall: [68, 76], growth: [2, 5], mentorGrowth: 1, cap: 92, readyWithin: 3, ageFrom: 34, agePerYear: 2, proveItAge: 43, mentorTrust: 6 },
+      springAge: 35, // from this age, each spring asks whether you're coming back
+      farewell: { trust: 6, composure: 8, breakTrust: 12 },
+      contest: { kicks: [40, 45, 50, 55, 60, 65], points: 5, rivalFloor: 92 },
+    },
+
     skillCost: [
       // cost per level when going FROM a rating below `below`
       { below: 60, cost: 1 },

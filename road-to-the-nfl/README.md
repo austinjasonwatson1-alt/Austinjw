@@ -41,6 +41,22 @@ npx vite-node scripts/rbcareers.ts -- 3 0   # whole careers
 After a clutch kick, a record or a make from 50 or more, the camera cuts to the front while teammates run in. On any other
 make, press C or the Celebrate button. Space skips it. Settings are in `CONFIG.presentation.celebrationCam`.
 
+## Late career
+
+`src/career/late.ts`, numbers in `CONFIG.career.late`. All of it is NFL only.
+
+- **Injuries**: likelier from age 29. Kick through one (less range and accuracy, may get worse) or rest and let someone else kick.
+- **The heir**: from 33 the team may draft your replacement. Teach or compete; once good enough, there is a camp battle.
+- **Spring decision**: from 35, come back, announce a farewell season, or retire.
+- **Pro Bowl contest**: Pro Bowlers kick from 40 to 65 yards; most yards made wins.
+
+`node scripts/latesmoke.mjs` walks it in a browser; `npx vite-node scripts/lateprobe.ts -- 3 1` plays careers and prints how they end.
+
+## 3D detail
+
+Settings > 3D detail. Auto (`src/kick/detail.ts`) watches the frame time and lowers sharpness, shadows and crowd when it is slow,
+and undoes the change when it doesn't help. Battery saver draws half the frames at the lowest detail.
+
 ## Graphics
 
 The kick scene is real 3D (three.js): a lit stadium bowl with a crowd, a painted field, 3D players and shadows, a

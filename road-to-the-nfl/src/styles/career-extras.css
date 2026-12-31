@@ -292,3 +292,9 @@
   font-size: 12px;
   opacity: 0.7;
 }
+
+/* Late-career cards: injury call, the drafted replacement */
+.late-card { grid-column: 1 / -1; border-left: 4px solid var(--accent); }
+.late-card.hurt { border-left-color: #e8703a; }
+.late-card .seg, .late-card .btn-row { margin-top: 10px; }
+.late-card .seg { max-width: 420px; }

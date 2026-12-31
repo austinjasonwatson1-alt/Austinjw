@@ -1,5 +1,6 @@
 // The career state machine. Every function takes a Career and returns a new one (no UI code).
 
+import { afterGameHealth, farewellOver, fillIn, growHeir, heirReady, maybeDraftHeir, onFarewell, sitting } from './late';
 import { CONFIG, type Weather } from '../config';
 import { backfillTimeline, fromNews, mark } from './timeline';
 import { Rng } from '../sim/rng';
@@ -229,8 +230,12 @@ function startSeason(c: Career) {
   c.inSeason = true;
   c.drillDone = false;
   c.rivalForm = [];
+  c.hurt = null;
   c.season = blankLine(c);
   c.pending = null;
+  const lateRng = rngFor(c, 'heir');
+  const drafted = maybeDraftHeir(c, lateRng, genName(lateRng));
+  if (drafted) news(c, drafted);
 }
 
 export function currentGame(c: Career): SchedGame | null {
@@ -250,8 +255,8 @@ export function gameSetup(c: Career, g: SchedGame): GameSetup {
     kicker: effectiveSkills(c, g.weather),
     kickerName: c.kicker.name,
     trust: c.trust,
-    role: c.role,
-    rival: c.rival,
+    role: sitting(c) ? 'backup' : c.role,
+    rival: sitting(c) ? fillIn(c) : c.rival,
     autoXp: c.settings.autoXp,
     bigOnly: !!c.settings.bigOnly,
     seed: (c.seed ^ (c.year * 977 + c.week * 131 + c.seasonNo * 7)) >>> 0,
@@ -435,6 +440,14 @@ export function recordGame(c0: Career, sim: GameSim): { career: Career; summary:
   else if (calls.length) press = pressFor('record', c.kicker.name, calls[0].replace(/^NEW /, 'a new ').replace(/\.$/, '').toLowerCase());
   else if (fgs.filter((k) => !k.made).length >= 2) press = pressFor('rough', c.kicker.name, `${fgs.filter((k) => !k.made).length} misses`);
 
+  // Your body: only a starter's season is on the line.
+  if (c.stage === 'nfl' && c.role === 'starter') {
+    const health = afterGameHealth(c, rngFor(c, 'health'), sitting(c), sim.rivalKicks.filter((k) => !k.xp).map((k) => k.made));
+    for (const n of health) {
+      notes.push(n);
+      news(c, n);
+    }
+  }
   jobChecks(c, rng, notes);
   if (c.league) syncMyTeam(c, c.league);
   c.week += 1;
@@ -459,7 +472,7 @@ function jobChecks(c: Career, rng: Rng, notes: string[]) {
     }
     return;
   }
-  if (c.role !== 'starter') return;
+  if (c.role !== 'starter' || onFarewell(c)) return; // nobody cuts a farewell tour
   if (c.stage === 'nfl') {
     const att = c.lastTen.length;
     const pct = att ? c.lastTen.filter(Boolean).length / att : 1;
@@ -469,6 +482,8 @@ function jobChecks(c: Career, rng: Rng, notes: string[]) {
       news(c, `The ${c.team!.name} release ${c.kicker.name}.`);
       c.role = 'unsigned';
       c.contract = null;
+      c.heir = null;
+      c.hurt = null;
       c.lastTen = [];
       c.unsignedWeeks = 0;
       return;
@@ -562,6 +577,7 @@ function advanceSchedule(c: Career, rng: Rng) {
 function endSeason(c: Career) {
   const s = c.season!;
   c.inSeason = false;
+  c.hurt = null; // a spring off heals it
   // Honors are races against the rest of the league.
   const honors = s.role === 'unsigned' || s.fga === 0 ? [] : seasonAwards(c);
   const A = C().points.awards;
@@ -616,6 +632,7 @@ export function afterReview(c0: Career): Career {
 /** Called when the player finishes the offseason (camp, skills). Moves the career on. */
 export function finishOffseason(c0: Career): Career {
   const c = clone(c0);
+  if (farewellOver(c)) return retire(c, 'The farewell tour is over.');
   const rng = rngFor(c, 'offseason');
   c.year += 1;
 
@@ -656,9 +673,24 @@ export function finishOffseason(c0: Career): Career {
       return c;
     }
     c.seasonNo += 1;
+    growHeir(c, rng);
+    if (onFarewell(c)) {
+      // One last year: the team makes the contract work and nobody comes for the job.
+      if (!c.contract || c.contract.years <= 0) c.contract = { years: 1, salary: c.contract?.salary ?? 1.5 };
+      c.rival = null;
+      c.role = 'starter';
+      startSeason(c);
+      return c;
+    }
     if (c.contract && c.contract.years <= 0) {
       const last = c.history[c.history.length - 1];
       const pct = last && last.fga ? last.fgm / last.fga : 0;
+      if (pct >= 0.8 && c.age < C().late.heir.proveItAge && heirReady(c)) {
+        // They like the new kid, but not enough to let you go without a look.
+        c.contract = { years: 1, salary: +(c.contract.salary * 0.7).toFixed(2) };
+        news(c, `The ${c.team!.name} offer ${c.kicker.name} a one-year, prove-it deal.`);
+        return nextSeasonSameTeam(c, rng);
+      }
       if (pct >= 0.8 && c.age < 40) {
         const market = +(1.2 + Math.max(0, overall(c.skills) - 70) * C().nfl.veteranSalaryPerOvr * 3).toFixed(2);
         const R = CONFIG.business.resign;
@@ -679,8 +711,9 @@ export function finishOffseason(c0: Career): Career {
         };
         return c;
       }
-      news(c, `The ${c.team!.name} let ${c.kicker.name} walk.`);
+      news(c, `The ${c.team!.name} let ${c.kicker.name} walk.${c.heir ? ` The job goes to ${c.heir!.name}.` : ''}`);
       c.team = null;
+      c.heir = null;
       c.role = 'unsigned';
       c.contract = null;
       const offers = freeAgentOffers(c, rng);
@@ -701,6 +734,12 @@ function nextSeasonSameTeam(c: Career, rng: Rng): Career {
     const rival = c.rival ?? genRival(rng, overall(c.skills));
     c.rival = rival;
     c.pending = { kind: 'camp', title: `${c.team!.name} camp`, rival, why: c.role === 'backup' ? `Win the job from ${rival.name}.` : `${rival.name} is here to take your job.` };
+    return c;
+  }
+  if (heirReady(c)) {
+    const h = c.heir!;
+    c.rival = { name: h.name, overall: h.overall };
+    c.pending = { kind: 'camp', title: `${c.team!.name} camp`, rival: c.rival, why: `${h.name} is ready, and the coach has opened up the job.${h.bond === 'mentor' ? ' You taught this kicker everything. Lose, and the team keeps you on as the backup.' : ''}` };
     return c;
   }
   c.rival = null;
@@ -746,14 +785,20 @@ export function resolveCamp(c0: Career, mine: boolean[], rivals: boolean[]): Car
   const reach = (res: boolean[]) => res.reduce((a, made, i) => a + (made ? campKicks()[i] ?? 0 : 0), 0);
   const win = m > r || (m === r && reach(mine) >= reach(rivals));
   const lvl = stageLevel(c.stage);
+  const heir = c.heir?.name === p.rival.name ? c.heir : null;
   if (win) {
+    if (heir) {
+      news(c, `${heir.name} asks for a trade and gets one.`);
+      c.heir = null;
+    }
     c.role = 'starter';
     c.trust = Math.max(c.trust, startingTrust(c, lvl));
     news(c, `${c.kicker.name} wins the kicking job (${m}-${r} in camp).`);
     c.rival = null;
   } else {
     news(c, `${p.rival.name} wins the camp battle ${r}-${m}.`);
-    if (c.stage === 'nfl') {
+    if (heir) c.heir = null;
+    if (c.stage === 'nfl' && heir?.bond !== 'mentor') {
       news(c, `The ${c.team!.name} release ${c.kicker.name}.`);
       c.role = 'unsigned';
       c.team = null;
@@ -1006,6 +1051,7 @@ export function chooseOffer(c0: Career, offer: Offer): Career {
   c.level = stageLevel(c.stage);
   c.contract = offer.contract ?? null;
   c.lastTen = resign ? c.lastTen : [];
+  if (!resign) c.heir = null;
   if (!resign) c.trust = startingTrust(c, c.level);
   else if (offer.id === 'resign-loyal') c.trust = Math.min(100, c.trust + CONFIG.business.resign.loyal.trust);
   const nm = advanceNemesis(c, rng);
@@ -1223,6 +1269,7 @@ export function retire(c0: Career, why = 'Hangs up the cleats.'): Career {
   c.summary = summary;
   c.stage = 'retired';
   c.pending = { kind: 'retired' };
+  if (c.heir) news(c, c.heir.bond === 'mentor' ? `${c.heir.name} takes over, and credits ${c.kicker.name} for all of it.` : `${c.heir.name} takes over the job.`);
   news(c, `${c.kicker.name} retires. ${why}`);
   return c;
 }

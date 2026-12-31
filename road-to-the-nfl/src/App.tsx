@@ -378,6 +378,31 @@ function Settings() {
           ))}
         </div>
       </div>
+      {st.graphics === '3d' && (
+        <>
+          <div className="settings-row" style={{ marginTop: 8 }}>
+            <span className="settings-l" id="set-detail">3D detail</span>
+            <div className="seg" role="group" aria-labelledby="set-detail">
+              {(['auto', 'high', 'saver'] as const).map((d) => (
+                <button
+                  key={d}
+                  className={st.detail === d ? 'on' : ''}
+                  aria-pressed={st.detail === d}
+                  onClick={() => {
+                    writeSettings({ detail: d });
+                    setSt({ ...st, detail: d });
+                  }}
+                >
+                  {d === 'auto' ? 'Auto' : d === 'high' ? 'High' : 'Battery saver'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <p className="note settings-note">
+            {st.detail === 'auto' ? 'Starts sharp and eases off if your device is struggling.' : st.detail === 'high' ? 'Full crowd and sharpest picture, whatever the frame rate.' : 'Half the frames, a smaller crowd and a softer picture. Runs cooler and lasts longer.'}
+          </p>
+        </>
+      )}
       <div className="settings-row" style={{ marginTop: 8 }}>
         <span className="settings-l" id="set-motion">Motion</span>
         <div className="seg" role="group" aria-labelledby="set-motion">

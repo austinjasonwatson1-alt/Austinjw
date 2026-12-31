@@ -1,3 +1,4 @@
+import { fillIn, sitting } from '../../career/late';
 import { CountUp } from '../../ui/CountUp';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { sound } from '../../audio/sound';
@@ -29,6 +30,7 @@ interface Props {
 const Q = ['', '1st', '2nd', '3rd', '4th', 'OT'];
 
 export function GameDay({ career, game, onFinish }: Props) {
+  const role = sitting(career) ? 'backup' : career.role; // resting an injury: someone else kicks
   const sim = useMemo(() => new GameSim(gameSetup(career, game)), [career, game]);
   const [lines, setLines] = useState<TickerLine[]>([]);
   const [phase, setPhase] = useState<'pregame' | 'ticker' | 'ask' | 'kickIntro' | 'kick' | 'koChoice' | 'koIntro' | 'kickoff' | 'post'>('pregame');
@@ -37,7 +39,7 @@ export function GameDay({ career, game, onFinish }: Props) {
   const koRef = useRef<KickoffInfo | null>(null);
   const [ask, setAsk] = useState<AskMoment | null>(null);
   const [moment, setMoment] = useState<KickMoment | null>(null);
-  const [fast, setFast] = useState(career.role !== 'starter');
+  const [fast, setFast] = useState(role !== 'starter');
   const [summary, setSummary] = useState<{ c: Career; s: GameSummary; badges: BadgeDef[]; looks: string[] } | null>(null);
   const madeRef = useRef(false);
   // Big makes this game, saved to the highlight reel once the game is recorded.
@@ -286,9 +288,11 @@ export function GameDay({ career, game, onFinish }: Props) {
             {game.home ? `${game.opp.name} at ${team.name}` : `${team.name} at ${game.opp.name}`}
           </h1>
           <p className="lede">
-            {career.role === 'starter'
+            {role === 'starter'
               ? `You're the kicker. The game sims drive by drive and stops whenever the coach sends you out. Coach trust: ${career.trust}.`
-              : `You're the backup behind ${career.rival?.name}. The game sims quickly; stay ready.`}
+              : sitting(career)
+                ? `You're resting ${career.hurt?.what}. ${fillIn(career).name} kicks today.`
+                : `You're the backup behind ${career.rival?.name}. The game sims quickly; stay ready.`}
           </p>
           <div className="btn-row">
             <button
@@ -417,7 +421,7 @@ export function GameDay({ career, game, onFinish }: Props) {
           {phase === 'ticker' && (
             <div className="btn-row">
               <button className="ghost" onClick={() => setFast((f) => !f)}>
-                {fast ? 'Normal speed' : career.role === 'starter' ? 'Fast-forward to my next kick' : 'Fast-forward'}
+                {fast ? 'Normal speed' : role === 'starter' ? 'Fast-forward to my next kick' : 'Fast-forward'}
               </button>
             </div>
           )}
@@ -510,7 +514,7 @@ function PostGame({ career, summary, after: after0, badges, looks, onContinue }:
           <section className="card">
             <h2>Your kicks</h2>
             {r.kicks.length === 0 ? (
-              <p className="note">{career.role === 'starter' ? 'No kicks today.' : `You watched from the sideline.${after.role === 'starter' ? ' Next week, the job is yours.' : ''}`}</p>
+              <p className="note">{career.role === 'starter' && !sitting(career) ? 'No kicks today.' : `${sitting(career) ? 'You rested.' : 'You watched from the sideline.'}${after.role === 'starter' && !sitting(career) ? ' Next week, the job is yours.' : ''}`}</p>
             ) : (
               <>
                 <div className="kick-chart">

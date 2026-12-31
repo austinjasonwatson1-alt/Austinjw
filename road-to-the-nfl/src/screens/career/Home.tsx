@@ -1,4 +1,6 @@
 // Career Home tab: the season card, what's next (camp, offers, draft, games), first-day explainer, things to chase.
+import { contestKicks, contestOpen, contestRival, contestRivalResults, farewellOver, resolveContest, fillIn, sitting, springQuestion, yards } from '../../career/late';
+import { farewellLine, HeirCard, InjuryCard, Spring } from './Late';
 import { AwardBadges } from '../../ui/Celebrate';
 import { type CSSProperties } from 'react';
 import { sound } from '../../audio/sound';
@@ -21,9 +23,11 @@ export function Home({ c, setC, setOverlay, goSkills }: { c: Career; setC: (c: C
     <div className="home-grid">
       {!c.welcomed && c.history.length === 0 && c.stage === 'hs' && <Welcome onDone={() => setC({ ...c, welcomed: true })} />}
       <BackupCard c={c} />
+      <InjuryCard c={c} setC={setC} />
       <section className="card next">
         <NextUp c={c} setC={setC} setOverlay={setOverlay} goSkills={goSkills} />
       </section>
+      <HeirCard c={c} setC={setC} />
       <section className="card">
         <h2>This season</h2>
         {s ? (
@@ -292,6 +296,34 @@ export function NextUp({ c, setC, setOverlay, goSkills }: { c: Career; setC: (c:
   }
 
   if (p?.kind === 'offseason') {
+    if (contestOpen(c)) {
+      const rival = contestRival(c);
+      const theirs = contestRivalResults(c, rival);
+      return (
+        <Next eyebrow="Pro Bowl week" title="Kicking contest" body={`You made the team, so you're in the contest: ${contestKicks().join(', ')} yards against ${rival.name} (rated ${rival.overall}). Every make scores its distance. Most yards wins.`}>
+          <button className="ghost" onClick={() => done({ ...c, contestYear: c.year })}>
+            Skip it
+          </button>
+          <button
+            className="primary"
+            onClick={() =>
+              setOverlay({
+                kind: 'series',
+                title: 'Pro Bowl contest',
+                intro: `Six kicks, no wind. Every make scores its distance, so the long ones are worth the most.`,
+                kicks: contestKicks().map((d, i) => ({ setup: kick(c, d, (['M', 'L', 'R', 'M', 'M', 'M'] as Hash[])[i]) })),
+                rival: { name: rival.name, results: theirs },
+                verdict: (m) => `${yards(m)} yards to ${yards(theirs)}. ${yards(m) >= yards(theirs) && yards(m) > 0 ? 'You win the contest.' : `${rival.name} wins it.`}`,
+                done: (m) => done(resolveContest(c, m, theirs)),
+              })
+            }
+          >
+            Kick in the contest
+          </button>
+        </Next>
+      );
+    }
+    if (springQuestion(c) || farewellOver(c)) return <Spring c={c} done={done} />;
     const nextStep =
       c.stage === 'hs' ? (c.seasonNo === 1 ? 'Summer showcase' : 'College offers') : c.stage === 'college' ? (c.seasonNo >= 3 ? 'The draft decision' : 'Next season') : 'Next season';
     return (
@@ -344,7 +376,7 @@ export function NextUp({ c, setC, setOverlay, goSkills }: { c: Career; setC: (c:
       <Next
         eyebrow={g.label ?? `${lvl.label} · Week ${g.week}`}
         title={`${g.home ? 'vs' : 'at'} ${g.opp.name}`}
-        body={`${CONFIG.weather[g.weather].label}, ${g.tempF}° · wind ${g.windMph} mph. ${c.role === 'starter' ? 'You kick every field goal and extra point the coach sends you out for.' : `You're the backup behind ${c.rival?.name}. Win the job back if he slumps.`}`}
+        body={`${farewellLine(c)}${CONFIG.weather[g.weather].label}, ${g.tempF}° · wind ${g.windMph} mph. ${sitting(c) ? `You're resting. ${fillIn(c).name} kicks today.` : c.role === 'starter' ? 'You kick every field goal and extra point the coach sends you out for.' : `You're the backup behind ${c.rival?.name}. Win the job back if he slumps.`}`}
       >
         {!c.drillDone && c.role !== 'unsigned' && <span className="note">Weekly drill available on the Practice tab.</span>}
         <button

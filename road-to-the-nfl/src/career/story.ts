@@ -1,6 +1,8 @@
 // Story systems: traits you unlock, slumps that stick, press conferences, the rival who follows
 // your career, the legacy wall and the difficulty setting. No UI code.
 
+import type { Detail } from '../kick/detail';
+import { hurtHit, onFarewell } from './late';
 import { CONFIG, type Weather } from '../config';
 import type { KickerRatings } from '../kick/physics';
 import { COLLEGES, NFL_TEAMS } from './data';
@@ -108,6 +110,10 @@ export function effectiveSkills(c: Career, weather: Weather = 'clear'): KickerRa
   if (hasTrait(c, 'metronome')) s.consistency += 8;
   if (hasTrait(c, 'closer')) s.composure += 8;
   if (hasTrait(c, 'automatic')) s.accuracy += 5;
+  const hit = hurtHit(c);
+  s.power -= hit.power;
+  s.accuracy -= hit.accuracy;
+  if (onFarewell(c)) s.composure += CONFIG.career.late.farewell.composure;
   if (c.slump) {
     s.composure -= CONFIG.story.slump.composureHit * c.slump.level;
     s.accuracy -= CONFIG.story.slump.accuracyHit * c.slump.level;
@@ -272,6 +278,7 @@ export interface Settings {
   difficulty: Difficulty;
   tutorialDone: boolean;
   graphics: '3d' | 'classic';
+  detail: Detail; // 3D detail: automatic, always high, or battery saver
   voice: boolean; // spoken commentary
   motion: 'full' | 'reduced'; // camera shake, slow-motion push-in, fireworks, confetti, crowd flashes
   meters: 'standard' | 'colorblind'; // meter colours that don't rely on red vs green
@@ -285,7 +292,7 @@ function osReducedMotion(): boolean {
   }
 }
 
-const defaults = (): Settings => ({ difficulty: 'normal', tutorialDone: false, graphics: '3d', voice: true, motion: osReducedMotion() ? 'reduced' : 'full', meters: 'standard' });
+const defaults = (): Settings => ({ difficulty: 'normal', tutorialDone: false, graphics: '3d', detail: 'auto', voice: true, motion: osReducedMotion() ? 'reduced' : 'full', meters: 'standard' });
 
 export function readSettings(): Settings {
   try {

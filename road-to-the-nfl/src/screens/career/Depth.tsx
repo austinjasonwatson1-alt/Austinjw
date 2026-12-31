@@ -5,7 +5,8 @@ import { type Career } from '../../career/types';
 
 export function Depth({ c }: { c: Career }) {
   const me = { name: c.kicker.name, ovr: overall(c.skills), role: c.role };
-  const rows = c.rival ? [me, { name: c.rival.name, ovr: c.rival.overall, role: c.role === 'starter' ? 'backup' : 'starter' }] : [me];
+  const heir = c.heir && !c.rival ? [{ name: c.heir.name, ovr: c.heir.overall, role: 'backup' as const }] : [];
+  const rows = c.rival ? [me, { name: c.rival.name, ovr: c.rival.overall, role: c.role === 'starter' ? 'backup' : 'starter' }] : [me, ...heir];
   rows.sort((a, b) => (a.role === 'starter' ? -1 : 1) - (b.role === 'starter' ? -1 : 1));
   return (
     <div className="depth">
@@ -31,7 +32,9 @@ export function Depth({ c }: { c: Career }) {
             ? `You get your chance if ${c.rival?.name} slumps or gets hurt. Recent kicks: ${c.rivalForm.map((m) => (m ? '✓' : '✗')).join(' ') || 'none yet'}.`
             : c.rival
               ? `${c.rival.name} will push you in camp next season.`
-              : 'No one is pushing you right now.'}
+              : c.heir
+                ? `${c.heir.name} was drafted in ${c.heir.drafted} to take this job one day.`
+                : 'No one is pushing you right now.'}
       </p>
       {c.nemesis && (
         <div className="nemesis card">

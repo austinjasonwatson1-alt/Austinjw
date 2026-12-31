@@ -1,3 +1,4 @@
+import { SAVER_FRAME_S } from './detail';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { CONFIG, type LevelKey } from '../config';
 import { Rng } from '../sim/rng';
@@ -237,6 +238,7 @@ export function KickScene(props: Props) {
   const [scene3d, setScene3d] = useState<Scene3D | null>(() => (want3d ? (scene3DNow() ?? null) : null));
   const scene3dRef = useRef(scene3d);
   scene3dRef.current = scene3d;
+  scene3d?.setDetail(settings.detail);
   useEffect(() => {
     if (!want3d || scene3d) return;
     let live = true;
@@ -618,6 +620,7 @@ export function KickScene(props: Props) {
     const frame = () => {
       raf = requestAnimationFrame(frame);
       const t = now();
+      if (settings.detail === 'saver' && t - last < SAVER_FRAME_S) return;
       const dt = Math.min(0.05, t - last);
       last = t;
       const s = rt.current;
@@ -780,7 +783,7 @@ export function KickScene(props: Props) {
 
       // Size
       const wrap = wrapRef.current!;
-      const dpr = window.devicePixelRatio || 1;
+      const dpr = Math.min(window.devicePixelRatio || 1, scene3dRef.current?.overlayDpr ?? 3);
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
       if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
